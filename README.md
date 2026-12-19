@@ -24,7 +24,7 @@ Open **http://localhost:3000**. Run either command from this directory. On an em
 - Use the library to create, search (`/`), rename (`F2`), duplicate, and delete documents. **Import** accepts a `.md` file with its images or a whole folder, then lists which images were found before importing. Markdown files can also be dropped anywhere on the window.
 - Changes save automatically. While the server is unreachable, edits stay in the browser and sync when it returns. If another tab changed the document, choose **Save as a copy** or **Use the other version**.
 - **Export PDF** captures the saved text and image edits at that moment. Keep editing; a message offers the download as soon as the PDF is ready. The arrow beside the button lists earlier exports, which remain available after reloading; a retry uses the original export snapshot.
-- **Version history** saves named snapshots and previews both historical text and image edits, marking what differs from the current document. Changed documents also get an idle snapshot after about a minute. Restoring first saves a **Before restore** snapshot.
+- **Version history** saves named snapshots and previews both historical text and image edits, marking what differs from the current document. Snapshots are also taken automatically: the original before its first edit, the previous state whenever editing resumes after a minute's pause, and every five minutes during longer sessions. A preview opens at the first difference. Restoring first saves a **Before restore** snapshot.
 
 ## Storage and architecture
 
