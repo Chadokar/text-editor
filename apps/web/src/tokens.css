@@ -5,6 +5,33 @@
   font-weight: 100 900;
 }
 :root {
+  --sidebar-bg: #fcfbfe;
+  --hover: #f3f1f8;
+  --brand-deep: #332260;
+  --brand-light: #d2c5f7;
+  --ink-soft: #514b64;
+  --border-strong: #d9d4e5;
+  --selection: #7057d92e;
+  --code-bg: #f6f5f9;
+  --white-soft: #ffffffcc;
+  --skeleton: #efedf4;
+  --radius-pill: 999px;
+  --space-half: 2px;
+  --space-xs: 6px;
+  --space-sm: 10px;
+  --space-md: 14px;
+  --space-xl: 28px;
+  --space-xxl: 56px;
+  --topbar-height: 76px;
+  --image-viewport-height: 560px;
+  --outline-width: 184px;
+  --history-width: 400px;
+  --history-preview-width: 760px;
+  --line-height: 1.75;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --tracking: -0.035em;
   --font: Studio, Arial, sans-serif;
   --mono: 'Courier New', monospace;
   --ink: #252333;
