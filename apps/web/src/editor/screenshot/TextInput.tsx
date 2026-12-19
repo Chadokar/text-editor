@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { pixels, type Annotation, type Rect, type Size } from '@editor/shared';
+import { opticalSize, pixels, type Annotation, type Rect, type Size } from '@editor/shared';
 import { validBox } from './interaction';
 
 export function annotationText(annotation: Annotation, value: string, size: Size): Annotation {
@@ -54,6 +54,7 @@ export function TextInput({
         left: (r.x - view.x) / units,
         top: (r.y - view.y) / units - font * 0.19,
         fontSize: font,
+        fontVariationSettings: opticalSize(font * units),
         color: annotation.color,
       }}
     >
@@ -68,7 +69,11 @@ export function TextInput({
         onInput={(event) => {
           if (mirror.current) mirror.current.textContent = event.currentTarget.value + '\u00a0';
         }}
-        onBlur={(event) => finish(event.currentTarget.value)}
+        onBlur={(event) => {
+          // Choosing a custom color moves focus, but the text is still being edited.
+          if (!document.querySelector('.image-options :popover-open'))
+            finish(event.currentTarget.value);
+        }}
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.nativeEvent.isComposing) return;

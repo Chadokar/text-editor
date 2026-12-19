@@ -144,6 +144,11 @@ export function validateEdits(v: unknown): v is Edits {
     return a.type !== 'blur' || finite(a.strength, 0.0001, 0.1);
   });
 }
+/**
+ * Fixes the annotation font's optical size to its size in image pixels. Browsers otherwise disagree
+ * on whether zoom counts, so text would change width between the editor and the PDF.
+ */
+export const opticalSize = (font: number) => `'opsz' ${Number(clamp(font, 14, 32).toFixed(5))}`;
 export function renderEditsSvg(
   edits: Edits,
   size: Size,
@@ -182,7 +187,7 @@ export function renderEditsSvg(
       }
       if (a.type === 'text') {
         const font = (a.fontSize ?? 0.025) * size.width;
-        return `<text data-annotation="${escapeHtml(a.id)}" x="${num(r.x)}" y="${num(r.y)}" fill="${a.color}" opacity="${a.opacity}" font-family="Studio,Arial,sans-serif" font-size="${num(font)}" dominant-baseline="hanging" xml:space="preserve">${(a.lines ?? []).map((line, i) => `<tspan x="${num(r.x)}" dy="${i ? num(font * 1.2) : 0}">${escapeHtml(line)}</tspan>`).join('')}</text>`;
+        return `<text data-annotation="${escapeHtml(a.id)}" x="${num(r.x)}" y="${num(r.y)}" fill="${a.color}" opacity="${a.opacity}" font-family="Studio,Arial,sans-serif" font-size="${num(font)}" style="font-variation-settings:${opticalSize(font)}" dominant-baseline="hanging" xml:space="preserve">${(a.lines ?? []).map((line, i) => `<tspan x="${num(r.x)}" dy="${i ? num(font * 1.2) : 0}">${escapeHtml(line)}</tspan>`).join('')}</text>`;
       }
       if (options.baked || !options.imageHref) return '';
       const id = `blur-${escapeHtml(options.idPrefix ?? '')}-${a.id}`;
