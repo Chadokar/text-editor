@@ -2,8 +2,16 @@
 
 - Direct ProseMirror keeps markdown parsing, keyboard behavior, and image node views explicit. Images are block nodes: an inline image splits a paragraph into paragraph/image/paragraph siblings, and images written inside a heading or table move below it with the text and columns kept. The editor and the PDF share this rule. Serialization normalizes whitespace and markdown syntax rather than preserving the original byte formatting.
 - Image coordinates always refer to the original, oriented image. Shared geometry and SVG rendering keep annotations stable when a crop changes. Both preview and export use the same integer pixel crop boundaries.
-- Original blobs are immutable and deduplicated. Independent asset records keep edits from leaking between copied images. Version snapshots retain markdown and every referenced asset's edits; restore creates a pre-restore snapshot and advances revisions. Automatic snapshots are taken by the server in the same transaction as the text or image edit that replaces them, so closing the tab or switching documents cannot skip one.
 - SQLite WAL is enough for a local, single-process application. The durable export table provides bounded concurrency and restart recovery without a separate queue service. Multiple server instances sharing the same data directory are outside this design.
+- The server creates three PDFs at a time and queues the rest. More parallel renders finish a burst sooner but use more memory, mostly in Chromium. Three is more than twice as fast as one, while six saves only a few more seconds for nearly twice the Chromium memory. `EXPORT_CONCURRENCY` changes the limit. Measured with 12 simultaneous, uncached exports of the 12-page handbook while another document kept saving (8-core laptop, 24 GB RAM, one run per setting; the total includes checking the PDFs):
+
+  | PDFs at a time  | Total time | Slowest save | Server peak memory | Chromium peak memory |
+  | --------------- | ---------- | ------------ | ------------------ | -------------------- |
+  | 1               | 35 s       | 73 ms        | 461 MiB            | 184 MiB              |
+  | **3 (default)** | 15 s       | 63 ms        | 490 MiB            | 364 MiB              |
+  | 6               | 12 s       | 63 ms        | 573 MiB            | 670 MiB              |
+
+- Original blobs are immutable and deduplicated. Independent asset records keep edits from leaking between copied images. Version snapshots retain markdown and every referenced asset's edits; restore creates a pre-restore snapshot and advances revisions. Automatic snapshots are taken by the server in the same transaction as the text or image edit that replaces them, so closing the tab or switching documents cannot skip one.
 - The editor and PDF share one theme: Newsreader for headings, Stack Sans Text for body text, and JetBrains Mono for code. Annotation text keeps Inter so saved annotations retain the metrics they were placed with.
 - The document name is stored separately from the Markdown. It follows the first level-one heading until someone renames it, so the page does not repeat the title and the Markdown is never rewritten.
 - Document and image saves share one serialized saver. Network and server errors retry with backoff; validation errors and conflicts wait for a decision. Unsaved work stays in a local recovery draft. A rejected revision counts as a conflict only when the server holds different content, so a save whose response was lost to a reload does not raise a false one.
