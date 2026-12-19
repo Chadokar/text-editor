@@ -15,13 +15,9 @@ describe('PDF rendering and durable export queue', () => {
     directory = await mkdtemp(join(tmpdir(), 'studio-pdf-'));
     studio = await buildApp({ directory, logger: false });
     await studio.app.listen({ port: 0, host: '127.0.0.1' });
-    const docs = studio.db
-      .prepare('SELECT * FROM documents ORDER BY rowid')
-      .all() as DocumentRecord[];
-    sample = studio.documents.create(
-      'Operations handbook',
-      docs.map((doc) => doc.markdown).join('\n\n---\n\n'),
-    );
+    sample = studio.db
+      .prepare('SELECT * FROM documents WHERE title=?')
+      .get('Product Operations Handbook') as DocumentRecord;
   });
   afterAll(async () => {
     if (oldCache === undefined) delete process.env.EXPORT_CACHE;

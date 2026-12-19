@@ -7,8 +7,9 @@ export async function seed(documents: Documents) {
   if ((documents.db.prepare('SELECT count(*) AS n FROM documents').get() as { n: number }).n)
     return;
   const samples = join(root, 'fixtures', 'samples');
-  for (const name of (await readdir(samples)).sort()) {
-    const directory = join(samples, name);
+  const directories = (await readdir(samples)).sort().map((name) => join(samples, name));
+  directories.push(join(root, 'fixtures', 'sample'));
+  for (const directory of directories) {
     let markdown = await readFile(join(directory, 'document.md'), 'utf8');
     const paths = [
       ...new Set(
@@ -23,7 +24,7 @@ export async function seed(documents: Documents) {
         .replaceAll(`(./${relative})`, `(/assets/${asset.id})`)
         .replaceAll(`(${relative})`, `(/assets/${asset.id})`);
     }
-    const doc = documents.create(markdown.match(/^#\s+(.+)/)?.[1] ?? name, markdown);
+    const doc = documents.create(markdown.match(/^#\s+(.+)/)?.[1] ?? 'Sample document', markdown);
     documents.version(doc.id, 'Original document');
   }
 }
