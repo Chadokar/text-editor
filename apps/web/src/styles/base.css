@@ -156,7 +156,7 @@ textarea::placeholder {
   z-index: 60;
   top: calc(100% + 6px);
   left: 50%;
-  display: flex;
+  display: none;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
@@ -167,9 +167,8 @@ textarea::placeholder {
   line-height: 18px;
   white-space: nowrap;
   pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
   transform: translateX(-50%);
+  animation: appear var(--motion) 350ms both;
 }
 .tooltip span {
   opacity: 0.7;
@@ -183,17 +182,14 @@ textarea::placeholder {
   right: 0;
   transform: none;
 }
-:hover > .tooltip,
-:focus-visible > .tooltip {
-  opacity: 1;
-  visibility: visible;
-  transition: opacity var(--motion) 350ms;
+:is(:hover, :focus-visible) > .tooltip {
+  display: flex;
 }
 [aria-expanded='true'] > .tooltip {
   display: none;
 }
 @media (hover: none) {
-  .tooltip {
+  .icon-button > .tooltip {
     display: none;
   }
 }
@@ -347,6 +343,11 @@ textarea::placeholder {
 .toast :focus-visible {
   outline-color: var(--leaf);
 }
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes rise {
   from {
     opacity: 0;
@@ -373,6 +374,7 @@ textarea::placeholder {
   ::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }

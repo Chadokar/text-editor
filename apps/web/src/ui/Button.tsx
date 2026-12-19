@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
+import type { ComponentProps, KeyboardEvent } from 'react';
 import { Icon } from '../icons';
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -8,7 +8,7 @@ export const shortcut = (keys: string) =>
     ? keys.replace('Mod', '⌘').replace('Shift', '⇧').replace('Alt', '⌥').replaceAll('+', '')
     : keys.replace('Mod', 'Ctrl');
 
-type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> & {
+type Props = Omit<ComponentProps<'button'>, 'aria-label'> & {
   label: string;
   icon?: string;
   size?: number;
@@ -16,7 +16,6 @@ type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> & {
   /** Marks a toggle button; leave undefined for plain actions. */
   pressed?: boolean;
   tooltip?: 'start' | 'center' | 'end';
-  children?: ReactNode;
 };
 export function IconButton({
   label,
