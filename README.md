@@ -4,7 +4,7 @@
 docker compose up --build
 ```
 
-Or use Node **24.13.0** and run:
+Or use Node **24** (20 and 22 also work, 26 does not yet) and run:
 
 ```sh
 npm start
@@ -12,7 +12,7 @@ npm start
 
 Open **http://localhost:3000**. Run either command from this directory. On an empty database, the app imports the three supplied guides and a combined **Product Operations Handbook**, including the 4K and tall screenshots.
 
-`npm start` installs missing dependencies, installs the pinned Chromium browser if needed, builds the UI, and starts the server. The first installation needs internet access; the running app uses local assets and storage. On Linux, Chromium also needs its system libraries (`npx playwright install --with-deps chromium`). Docker includes them.
+`npm start` installs missing dependencies, installs the pinned Chromium browser if needed, builds the UI, and starts the server. The first installation needs internet access; the running app uses local assets and storage. On Linux, Chromium also needs its system libraries (`npx playwright install --with-deps chromium`). Docker includes them. On Ubuntu 26.04 or newer, use Docker: the pinned Chromium has no build for it. The first Docker build downloads about 1 GB.
 
 ## Using the editor
 
@@ -58,7 +58,7 @@ For development, run `npm start` once, stop it, then use `npm run dev` and `npm 
 
 ## Configuration
 
-Set environment variables before starting the server, or add them under `environment` in `compose.yaml`.
+Set environment variables before starting the server, or add them under `environment` in `compose.yaml`. The port is different with Docker: if 3000 is taken, put `PORT=3001` in a `.env` file beside `compose.yaml` and open http://localhost:3001.
 
 | Variable                 | Default     | Purpose                                                |
 | ------------------------ | ----------- | ------------------------------------------------------ |

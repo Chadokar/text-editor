@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24.13.0 <25"
+    "node": "20 || 22 || 24"
   },
   "workspaces": [
     "packages/*",
@@ -22,6 +22,9 @@
     "test:load": "tsx scripts/load.ts",
     "verify:pdf": "tsx scripts/verify-pdf.ts",
     "check": "npm run build && npm run lint && npm test"
+  },
+  "allowScripts": {
+    "better-sqlite3": true
   },
   "dependencies": {
     "tsx": "4.20.3"

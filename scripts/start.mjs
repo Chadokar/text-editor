@@ -5,6 +5,13 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const require = createRequire(import.meta.url);
+// The pinned SQLite and Chromium packages install cleanly on these versions.
+if (!['20', '22', '24'].includes(process.versions.node.split('.')[0])) {
+  console.error(
+    `Node ${process.versions.node} is not supported. Install Node 24, or run: docker compose up --build`,
+  );
+  process.exit(1);
+}
 const npmCli = process.env.npm_execpath;
 if (!npmCli) throw new Error('Launch the application with npm start.');
 const run = (args) => {
@@ -22,6 +29,8 @@ for (const file of [
   'packages/shared/package.json',
 ])
   signature.update(readFileSync(file));
+// Native packages differ by platform and Node version.
+signature.update(`${process.platform}-${process.arch}-${process.versions.modules}`);
 const manifest = signature.digest('hex'),
   stamp = '.tools/install-manifest';
 const modules = [
@@ -42,12 +51,11 @@ const missing = modules.some((name) => {
     return true;
   }
 });
-if (missing || (existsSync(stamp) && readFileSync(stamp, 'utf8') !== manifest)) run(['ci']);
+if (missing || !existsSync(stamp) || readFileSync(stamp, 'utf8') !== manifest) run(['ci']);
 mkdirSync('.tools', { recursive: true });
 writeFileSync(stamp, manifest);
-const { chromium } = await import('playwright');
-if (!existsSync(chromium.executablePath()))
-  run(['exec', '--', 'playwright', 'install', 'chromium']);
+// Returns at once when every part of the browser is already installed.
+run(['exec', '--', 'playwright', 'install', 'chromium']);
 run(['run', 'build']);
 const server = spawn(process.execPath, ['--import', 'tsx', 'apps/server/src/index.ts'], {
   stdio: 'inherit',
