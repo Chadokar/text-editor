@@ -633,6 +633,125 @@ test('annotation colors are chosen in the page without losing text being typed',
   await expect(page.getByRole('button', { name: 'Recent color #00AA77' })).toBeVisible();
 });
 
+async function uploadImage(page: Page): Promise<Asset> {
+  const response = await page.request.post('/api/assets', {
+    headers: { 'Content-Type': 'application/octet-stream' },
+    data: await readFile(imagePath),
+  });
+  return response.json();
+}
+const savedMarkdown = async (page: Page, id: string) =>
+  ((await (await page.request.get(`/api/documents/${id}`)).json()) as DocumentRecord).markdown;
+
+test('annotation text being typed survives a reload and undoes as one step', async ({ page }) => {
+  const asset = await uploadImage(page);
+  await create(page, `![settings](/assets/${asset.id})`);
+  const image = page.getByRole('button', { name: 'Edit image: settings', exact: true });
+  const input = page.getByRole('textbox', { name: 'Annotation text', exact: true });
+  await image.click();
+  await page.getByRole('button', { name: 'Text', exact: true }).click();
+  await page.locator('.image-overlay').click({ position: { x: 200, y: 120 } });
+  await input.pressSequentially('Still typing');
+  await page.reload();
+  await expect(page.locator('[data-annotation]')).toHaveText('Still typing');
+  await image.click();
+  await page.locator('.image-overlay').dblclick({ position: { x: 210, y: 125 } });
+  await expect(input).toHaveValue('Still typing');
+  await input.pressSequentially(' more');
+  await input.press('Control+Enter');
+  await expect(page.locator('[data-annotation]').first()).toHaveText('Still typing more');
+  await page.getByRole('button', { name: 'Undo image edit', exact: true }).click();
+  await expect(page.locator('[data-annotation]').first()).toHaveText('Still typing');
+  await expect(page.getByRole('button', { name: 'Undo image edit', exact: true })).toBeDisabled();
+});
+
+test('reopening a document shows image edits saved elsewhere', async ({ page }) => {
+  const asset = await uploadImage(page);
+  const other = (await (
+    await page.request.post('/api/documents', {
+      data: { title: 'Another open document', markdown: 'Elsewhere' },
+    })
+  ).json()) as DocumentRecord;
+  await create(page, `![settings](/assets/${asset.id})`);
+  const image = page.locator('.document-content .screenshot-render svg');
+  const full = await image.getAttribute('viewBox');
+  await page.request.put(`/api/assets/${asset.id}/edits`, {
+    data: {
+      edits_rev: 0,
+      edits: { version: 1, crop: { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, annotations: [] },
+    },
+  });
+  const link = (title: string) => page.locator('.document-link').filter({ hasText: title }).first();
+  await link(other.title).click();
+  await expect(page.locator('.document-content')).toHaveText('Elsewhere');
+  await link('Browser test document').click();
+  await expect(image).toBeVisible();
+  await expect(image).not.toHaveAttribute('viewBox', full!);
+});
+
+const documentContent = (page: Page) =>
+  page.getByRole('textbox', { name: 'Document content', exact: true });
+/** Waits for the single inserted image and returns the saved Markdown with it shown as IMAGE. */
+async function withImage(page: Page, id: string) {
+  await expect(documentContent(page).locator('figure')).toHaveCount(1);
+  await expect.poll(() => savedMarkdown(page, id)).toContain('![');
+  return (await savedMarkdown(page, id)).trim().replace(/!\[[^\]]*\]\([^)]*\)/, 'IMAGE');
+}
+
+test('uploaded images go in at the cursor', async ({ page }) => {
+  const content = documentContent(page);
+  const upload = () => page.getByLabel('Upload images', { exact: true }).setInputFiles(imagePath);
+
+  let doc = await create(page, 'Before after');
+  await content.press('Control+Home');
+  for (let i = 0; i < 7; i++) await content.press('ArrowRight');
+  await upload();
+  expect(await withImage(page, doc.id)).toMatch(/^Before\s+IMAGE\s+after$/);
+
+  doc = await create(page, 'Start here');
+  await content.press('Control+Home');
+  await upload();
+  expect(await withImage(page, doc.id)).toMatch(/^IMAGE\s+Start here$/);
+
+  doc = await create(page, '| A | B |\n| --- | --- |\n| one | two |');
+  await content.getByText('one', { exact: true }).click();
+  await upload();
+  expect(await withImage(page, doc.id)).toMatch(/\| one \| two \|\s+IMAGE$/);
+});
+
+test('pasting images replaces the selected text', async ({ page }) => {
+  const asset = await uploadImage(page);
+  const content = documentContent(page);
+  const bytes = [...(await readFile(imagePath))];
+  const paste = (html?: string) =>
+    content.evaluate(
+      (element, { html, bytes }) => {
+        const clipboardData = new DataTransfer();
+        if (html) clipboardData.setData('text/html', html);
+        else
+          clipboardData.items.add(
+            new File([new Uint8Array(bytes)], 'shot.png', { type: 'image/png' }),
+          );
+        element.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+        );
+      },
+      { html, bytes },
+    );
+
+  let doc = await create(page, 'REPLACE ME');
+  await content.press('Control+a');
+  await paste();
+  expect(await withImage(page, doc.id)).toBe('IMAGE');
+
+  doc = await create(page, 'Keep REPLACE\n\nME end');
+  await content.press('Control+Home');
+  for (let i = 0; i < 5; i++) await content.press('ArrowRight');
+  for (let i = 0; i < 10; i++) await content.press('Shift+ArrowRight');
+  await paste(`<p>PASTED</p><img src="/assets/${asset.id}" alt="copy">`);
+  expect(await withImage(page, doc.id)).toMatch(/^Keep PASTED\s+IMAGE\s+end$/);
+});
+
 test('inserted blocks never split text and code language is picked from a menu', async ({
   page,
 }) => {
