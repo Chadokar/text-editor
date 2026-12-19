@@ -23,7 +23,7 @@ Open **http://localhost:3000**. Run either command from this directory. On an em
 - `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z` undo and redo. While editing an image, these shortcuts affect that image only.
 - Use the library to create, search (`/`), rename (`F2`), duplicate, and delete documents. **Import** accepts a `.md` file with its images or a whole folder, then lists which images were found before importing. Markdown files can also be dropped anywhere on the window.
 - Changes save automatically. While the server is unreachable, edits stay in the browser and sync when it returns. If another tab changed the document, choose **Save as a copy** or **Use the other version**.
-- **Export PDF** captures the saved text and image edits at that moment. Keep editing and download the PDF from the exports panel when ready. Exports remain available after reloading; a retry uses the original export snapshot.
+- **Export PDF** captures the saved text and image edits at that moment. Keep editing; a message offers the download as soon as the PDF is ready. The arrow beside the button lists earlier exports, which remain available after reloading; a retry uses the original export snapshot.
 - **Version history** saves named snapshots and previews both historical text and image edits, marking what differs from the current document. Changed documents also get an idle snapshot after about a minute. Restoring first saves a **Before restore** snapshot.
 
 ## Storage and architecture
