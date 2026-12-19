@@ -9,6 +9,8 @@ import {
   setBlockType,
   toggleMark,
   wrapIn,
+  newlineInCode,
+  splitBlock,
 } from 'prosemirror-commands';
 import { history, undo, redo, undoDepth, redoDepth } from 'prosemirror-history';
 import {
@@ -127,6 +129,15 @@ function documentDecorations(options: EditorOptions) {
     },
   });
 }
+
+/** Starts a new line in the same paragraph. Markdown headings hold one line, so those split. */
+const lineBreak = chainCommands(newlineInCode, (state, dispatch) => {
+  const { $from, $to } = state.selection;
+  if ($from.parent.type === schema.nodes.heading) return splitBlock(state, dispatch);
+  if ($from.parent.type !== schema.nodes.paragraph || !$from.sameParent($to)) return false;
+  dispatch?.(state.tr.replaceSelectionWith(schema.nodes.hard_break.create()).scrollIntoView());
+  return true;
+});
 
 function rules() {
   const mark = (pattern: RegExp, name: string) =>
@@ -398,6 +409,7 @@ export class RichEditor {
           );
         return true;
       }, splitListItem(schema.nodes.list_item)),
+      'Shift-Enter': lineBreak,
       Tab: chainCommands(goToNextCell(1), sinkListItem(schema.nodes.list_item)),
       'Shift-Tab': chainCommands(goToNextCell(-1), liftListItem(schema.nodes.list_item)),
     };

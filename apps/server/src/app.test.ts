@@ -223,6 +223,14 @@ describe('local API', () => {
     studio.documents.restore(other.id, version.id, 0);
     expect(studio.assets.get(asset.id).edits.crop).toEqual(crop);
   });
+  it('prints line breaks inside paragraphs and lists', async () => {
+    const html = await renderSnapshot(
+      { title: 'Guide', markdown: 'First\\\nsecond\n\n* Item\\\n  more', assets: {} },
+      studio.assets,
+    );
+    expect(html).toMatch(/First<br>\s*second/);
+    expect(html).toMatch(/Item<br>\s*more/);
+  });
   it('prints edited images from headings and tables below their text', async () => {
     const { id } = await upload();
     const note = {

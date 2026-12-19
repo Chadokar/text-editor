@@ -752,6 +752,42 @@ test('pasting images replaces the selected text', async ({ page }) => {
   expect(await withImage(page, doc.id)).toMatch(/^Keep PASTED\s+IMAGE\s+end$/);
 });
 
+test('Shift+Enter starts a new line in the same paragraph', async ({ page }) => {
+  const doc = await create(page, 'First\n\n- Item');
+  const content = documentContent(page);
+  await content.getByText('First', { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('second');
+  await content.getByText('Item', { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('more');
+  await expect.poll(() => savedMarkdown(page, doc.id)).toContain('more');
+  await page.reload();
+  await expect(content.locator('p').first()).toHaveText(/^First\s*second$/);
+  await expect(content.locator('li')).toHaveText(/^Item\s*more$/);
+  await expect(content.locator('p br:not(.ProseMirror-trailingBreak)')).toHaveCount(2);
+});
+
+test('splitting a sentence and typing keeps the space between words', async ({ page }) => {
+  const content = documentContent(page);
+  for (const [key, expected] of [
+    ['Enter', 'One\n\ntyped two'],
+    ['Shift+Enter', 'One\\\ntyped two'],
+  ]) {
+    const doc = await create(page, 'One two');
+    await content.getByText('One two', { exact: true }).click();
+    // ProseMirror restores its selection 20 ms after focus, which can undo instant key presses.
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await page.keyboard.press('Home');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+    await page.keyboard.press(key);
+    await page.keyboard.type('typed');
+    await expect.poll(async () => (await savedMarkdown(page, doc.id)).trim()).toBe(expected);
+  }
+});
+
 test('inserted blocks never split text and code language is picked from a menu', async ({
   page,
 }) => {
