@@ -34,6 +34,16 @@ const paths: Record<string, string> = {
   folder: 'M3 5h6l2 3h10v12H3z',
   spark: 'm12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3z',
   menu: 'M4 6h16M4 12h16M4 18h16',
+  sidebar: 'M3 4h18v16H3zM9 4v16',
+  strike: 'M4 12h16M17 7c-1-4-10-4-10 1 0 2 2 3 5 4M7 17c1 4 10 4 10-1 0-1-.4-2-1-2.6',
+  ordered: 'M10 6h11M10 12h11M10 18h11M3 4.5 5 3.5v5M3 15.5c0-2 3-2 3 0 0 1.2-3 2-3 3.5h3',
+  block: 'M8 8l-4 4 4 4M16 8l4 4-4 4',
+  divider: 'M3 12h18M7 6h10M7 18h10',
+  external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  offline: 'M3 3l18 18M7 8a6 6 0 0 0-1 11h11M10 5a7 7 0 0 1 8 6 4 4 0 0 1 3 6',
+  minus: 'M5 12h14',
+  pencil: 'm4 20 1-5L16 4l4 4L9 19zM14 6l4 4',
+  unlink: 'M10 6l2-2a5 5 0 0 1 7 7l-2 2M14 18l-2 2a5 5 0 0 1-7-7l2-2M4 4l16 16',
 };
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   return (
