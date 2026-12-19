@@ -1,15 +1,9 @@
 import MarkdownIt from 'markdown-it';
-import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { root } from './config';
-import {
-  escapeHtml,
-  renderEditsSvg,
-  pixels,
-  cropRect,
-  safeLink,
-  type Snapshot,
-} from '@editor/shared';
+import { escapeHtml, renderEditsSvg, cropPixels, safeLink, type Snapshot } from '@editor/shared';
 import type { Assets } from './assets';
 
 export const markdown = new MarkdownIt({
@@ -21,7 +15,7 @@ export const markdown = new MarkdownIt({
 markdown.enable(['table', 'strikethrough']);
 markdown.validateLink = safeLink;
 
-const theme = readFile(join(root, 'apps/web/src/tokens.css'), 'utf8');
+const theme = readFileSync(join(root, 'apps/web/src/tokens.css'), 'utf8');
 export const printCss = `
 @page{size:A4;margin:18mm}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:var(--print-text)/var(--print-leading) var(--font)}
@@ -36,13 +30,21 @@ figure{margin:var(--space-4) auto;break-inside:avoid;page-break-inside:avoid;max
 figure svg{display:block;width:100%;height:auto;overflow:hidden}hr{border:0;border-top:1px solid var(--line);margin:var(--space-6) 0}
 .missing{border:1px dashed var(--faint);padding:var(--space-5);line-height:1.5;color:var(--muted)}img{max-width:100%}
 `;
+export const renderFingerprint = createHash('sha256')
+  .update(theme)
+  .update(printCss)
+  .update(renderEditsSvg.toString())
+  .update(cropPixels.toString())
+  .update(readFileSync(join(root, 'public/fonts/studio.ttf')))
+  .update(readFileSync(join(root, 'public/fonts/mono.ttf')))
+  .digest('hex');
 
 export async function renderSnapshot(snapshot: Snapshot, assets: Assets): Promise<string> {
   const figures = new Map<string, string>();
   for (const [id, edits] of Object.entries(snapshot.assets)) {
     try {
       const asset = assets.get(id),
-        crop = pixels(cropRect(edits), asset);
+        crop = cropPixels(edits, asset);
       const href = await assets.dataUrl(await assets.derived(id, edits));
       const width = Math.min(657, crop.w, (816 * crop.w) / crop.h);
       figures.set(
@@ -90,5 +92,5 @@ export async function renderSnapshot(snapshot: Snapshot, assets: Assets): Promis
       i += 2;
     } else body += markdown.renderer.render([tokens[i]], markdown.options, {});
   }
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(snapshot.title)}</title><style>${await theme}\n${printCss}</style></head><body>${body}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(snapshot.title)}</title><style>${theme}\n${printCss}</style></head><body>${body}</body></html>`;
 }

@@ -10,5 +10,17 @@ export default defineConfig({
       '/fonts': 'http://127.0.0.1:3000',
     },
   },
-  build: { outDir: 'dist', assetsDir: 'app-assets', emptyOutDir: true },
+  build: {
+    outDir: 'dist',
+    assetsDir: 'app-assets',
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom/client'],
+          markdown: ['markdown-it', 'prosemirror-markdown'],
+        },
+      },
+    },
+  },
 });

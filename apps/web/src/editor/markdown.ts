@@ -129,12 +129,17 @@ tokenizer.core.ruler.after('inline', 'block_images', (state) => {
       continue;
     }
     let children: Token[] = [];
+    const marks: Token[] = [];
     const flush = () => {
-      if (children[0]?.type === 'text') children[0].content = children[0].content.trimStart();
-      if (children.at(-1)?.type === 'text')
-        children.at(-1)!.content = children.at(-1)!.content.trimEnd();
+      const first = children.find((child) => child.nesting === 0),
+        last = children.findLast((child) => child.nesting === 0);
+      if (first?.type === 'text') first.content = first.content.trimStart();
+      if (last?.type === 'text') last.content = last.content.trimEnd();
       children = children.filter((child) => child.type !== 'text' || child.content);
-      if (!children.length) return;
+      if (!children.some((child) => child.nesting === 0)) {
+        children = [];
+        return;
+      }
       const content = new Token('inline', '', 0);
       content.children = children;
       result.push(
@@ -146,9 +151,16 @@ tokenizer.core.ruler.after('inline', 'block_images', (state) => {
     };
     for (const child of inline.children) {
       if (child.type === 'image') {
+        for (const mark of [...marks].reverse())
+          children.push(new Token(mark.type.replace(/_open$/, '_close'), mark.tag, -1));
         flush();
         result.push(child);
-      } else children.push(child);
+        children = [...marks];
+      } else {
+        if (child.nesting === 1) marks.push(child);
+        else if (child.nesting === -1) marks.pop();
+        children.push(child);
+      }
     }
     flush();
     i += 2;

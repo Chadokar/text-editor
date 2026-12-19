@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { emptyEdits, pixels, cropRect, type Asset, type Edits } from '@editor/shared';
+import { emptyEdits, pixels, cropPixels, type Asset, type Edits } from '@editor/shared';
 import type { Store } from './db';
 import { config } from './config';
 import { HttpError } from './errors';
@@ -125,15 +125,13 @@ export class Assets {
             .png()
             .toBuffer()
         : original;
-      const c = pixels(cropRect(edits), asset);
-      const left = Math.min(asset.width - 1, Math.floor(c.x)),
-        top = Math.min(asset.height - 1, Math.floor(c.y));
+      const c = cropPixels(edits, asset);
       return sharp(redacted, { limitInputPixels: config.pixelLimit })
         .extract({
-          left,
-          top,
-          width: Math.max(1, Math.min(asset.width - left, Math.round(c.w))),
-          height: Math.max(1, Math.min(asset.height - top, Math.round(c.h))),
+          left: c.x,
+          top: c.y,
+          width: c.w,
+          height: c.h,
         })
         .png()
         .toBuffer();

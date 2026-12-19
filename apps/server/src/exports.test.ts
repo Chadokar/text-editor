@@ -123,4 +123,29 @@ describe('PDF rendering and durable export queue', () => {
     expect(bytes[1].equals(bytes[0])).toBe(true);
     expect(bytes[2].equals(bytes[0])).toBe(true);
   });
+  it('reuses completed exports and retries the original frozen snapshot', async () => {
+    process.env.EXPORT_CACHE = '1';
+    const snapshot = studio.documents.snapshot(sample.id);
+    const first = await wait(studio.queue.enqueue(sample.id, snapshot).id);
+    const second = await wait(studio.queue.enqueue(sample.id, snapshot).id);
+    expect(second.file_path).toBe(first.file_path);
+    const failed = studio.queue.enqueue(sample.id, snapshot);
+    studio.db
+      .prepare("UPDATE exports SET status='failed', error='Interrupted' WHERE id=?")
+      .run(failed.id);
+    studio.db.prepare('UPDATE documents SET markdown=? WHERE id=?').run('Later changes', sample.id);
+    const response = await studio.app.inject({
+      method: 'POST',
+      url: `/api/exports/${failed.id}/retry`,
+    });
+    expect(response.statusCode).toBe(202);
+    const retry = await wait(response.json().id);
+    expect(JSON.parse(retry.snapshot_json)).toEqual(snapshot);
+    expect((await readFile(retry.file_path!)).equals(await readFile(first.file_path!))).toBe(true);
+    expect(
+      (await studio.app.inject({ method: 'POST', url: `/api/exports/${retry.id}/retry` }))
+        .statusCode,
+    ).toBe(409);
+    process.env.EXPORT_CACHE = '0';
+  });
 });

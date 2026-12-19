@@ -7,6 +7,9 @@ describe('portable markdown', () => {
   const cases = [
     '# Hello\n\n**bold** *em* ~~gone~~ `code` [a](https://example.com)',
     'before ![image](/assets/abc) after',
+    '**before ![image](/assets/abc) after**',
+    '*before ![first](/assets/abc) between ![second](/assets/def) after*',
+    '[relative](./another.md) and [anchor](#section)',
     '> quote\n>\n> - one\n> - two\n\n3. three\n4. four',
     '```ts\nconst a = `hello`;\n```\n\n---\n\nline  \nbreak',
     '| left | right |\n| :--- | ---: |\n| a \\| b | **bold** |',

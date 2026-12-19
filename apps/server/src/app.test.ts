@@ -176,4 +176,14 @@ describe('local API', () => {
       (await studio.app.inject({ method: 'GET', url: '/internal/print/unknown' })).statusCode,
     ).toBe(404);
   });
+  it('requeues a persisted running export after a restart', async () => {
+    const doc = await create('# Recoverable export');
+    const job = studio.queue.enqueue(doc.id, studio.documents.snapshot(doc.id));
+    studio.db.prepare("UPDATE exports SET status='running', attempts=1 WHERE id=?").run(job.id);
+    await studio.app.close();
+    studio = await buildApp({ directory, seed: false, logger: false });
+    expect(studio.db.prepare('SELECT status,attempts FROM exports WHERE id=?').get(job.id)).toEqual(
+      { status: 'queued', attempts: 0 },
+    );
+  });
 });

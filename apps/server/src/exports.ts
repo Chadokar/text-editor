@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, unlink, access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, type Browser } from 'playwright';
-import { PDFDocument, PDFHexString, PDFName } from 'pdf-lib';
+import { normalizePdf, pdfFormatVersion } from './pdf';
 import type { ExportRecord, Snapshot } from '@editor/shared';
 import type { Store } from './db';
 import type { Assets } from './assets';
 import { hash } from './assets';
 import { config } from './config';
-import { renderSnapshot } from './html';
+import { renderSnapshot, renderFingerprint } from './html';
 
 export type Job = ExportRecord & {
   content_hash: string;
@@ -35,7 +35,13 @@ export class ExportQueue {
       .prepare(
         "INSERT INTO exports (id,document_id,status,snapshot_json,content_hash,created_at) VALUES (?,?,'queued',?,?,?)",
       )
-      .run(id, documentId, json, hash(json), new Date().toISOString());
+      .run(
+        id,
+        documentId,
+        json,
+        hash(pdfFormatVersion + renderFingerprint + json),
+        new Date().toISOString(),
+      );
     this.wake();
     return this.db.prepare('SELECT * FROM exports WHERE id=?').get(id) as Job;
   }
@@ -155,17 +161,7 @@ export class ExportQueue {
         preferCSSPageSize: true,
         tagged: true,
       });
-      const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
-      const fixedDate = new Date('2000-01-01T00:00:00.000Z');
-      pdf.setCreationDate(fixedDate);
-      pdf.setModificationDate(fixedDate);
-      pdf.setProducer('Document Studio');
-      pdf.setCreator('Document Studio');
-      pdf.setTitle(snapshot.title);
-      const digest = PDFHexString.of(job.content_hash.slice(0, 32));
-      pdf.context.trailerInfo.ID = pdf.context.obj([digest, digest]);
-      pdf.catalog.delete(PDFName.of('Metadata'));
-      await writeFile(file, await pdf.save({ useObjectStreams: false }));
+      await writeFile(file, await normalizePdf(bytes, snapshot.title, job.content_hash));
       this.done(job.id, file);
     } finally {
       clearTimeout(timeout);

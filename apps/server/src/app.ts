@@ -175,15 +175,41 @@ export async function buildApp(
       ),
   );
   app.post<{ Params: { id: string } }>('/api/documents/:id/exports', async (request, reply) => {
+    const snapshot = documents.snapshot(request.params.id);
     const { id, document_id, status, error, attempts, created_at } = queue.enqueue(
       request.params.id,
-      documents.snapshot(request.params.id),
+      snapshot,
     );
-    return reply.code(202).send({ id, document_id, status, error, attempts, created_at });
+    return reply
+      .code(202)
+      .send({ id, document_id, status, error, attempts, created_at, title: snapshot.title });
   });
   app.get<{ Params: { id: string } }>('/api/exports/:id', async (request) => {
-    const { id, document_id, status, error, attempts, created_at } = findJob(request.params.id);
-    return { id, document_id, status, error, attempts, created_at };
+    const { id, document_id, status, error, attempts, created_at, snapshot_json } = findJob(
+      request.params.id,
+    );
+    return {
+      id,
+      document_id,
+      status,
+      error,
+      attempts,
+      created_at,
+      title: (JSON.parse(snapshot_json) as { title: string }).title,
+    };
+  });
+  app.post<{ Params: { id: string } }>('/api/exports/:id/retry', async (request, reply) => {
+    const previous = findJob(request.params.id);
+    if (previous.status !== 'failed')
+      throw new HttpError(409, 'Only failed exports can be retried.');
+    const snapshot = JSON.parse(previous.snapshot_json) as import('@editor/shared').Snapshot;
+    const { id, document_id, status, error, attempts, created_at } = queue.enqueue(
+      previous.document_id,
+      snapshot,
+    );
+    return reply
+      .code(202)
+      .send({ id, document_id, status, error, attempts, created_at, title: snapshot.title });
   });
   app.get<{ Params: { id: string } }>('/api/exports/:id/download', async (request, reply) => {
     const job = findJob(request.params.id);

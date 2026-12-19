@@ -71,6 +71,8 @@ export function App() {
   const [exports, setExports] = useState<ExportRecord[]>([]),
     [exportBusy, setExportBusy] = useState(false),
     [exportOpen, setExportOpen] = useState(false);
+  const [pollTick, setPollTick] = useState(0),
+    pollAttempt = useRef(0);
   const [sidebarOpen, setSidebarOpen] = useState(false),
     [menu, setMenu] = useState<string>(),
     [linkOpen, setLinkOpen] = useState(false),
@@ -82,7 +84,8 @@ export function App() {
     editor = useRef<RichEditor>(undefined),
     save = useRef<DocumentSave>(undefined),
     imageInput = useRef<HTMLInputElement>(null),
-    importInput = useRef<HTMLInputElement>(null);
+    importInput = useRef<HTMLInputElement>(null),
+    importFolderInput = useRef<HTMLInputElement>(null);
   const recovered = useRef<ReturnType<typeof readDraft>>(undefined),
     versionDirty = useRef(false),
     initialLoad = useRef(false),
@@ -113,7 +116,7 @@ export function App() {
     statsTimer.current = setTimeout(() => {
       const rich = editor.current;
       if (!rich) return;
-      const text = rich.view.state.doc.textContent.trim();
+      const text = rich.view.state.doc.textBetween(0, rich.view.state.doc.content.size, ' ').trim();
       setWordCount(text ? text.split(/\s+/).length : 0);
       const items: typeof headings = [];
       rich.view.state.doc.descendants((node, pos) => {
@@ -144,6 +147,7 @@ export function App() {
         ? { ...server, markdown: recovered.current.markdown, title: recovered.current.title }
         : server;
       await loadImages(document.markdown);
+      await flush();
       setTitle(document.title);
       setDoc(document);
       setMenu(undefined);
@@ -152,6 +156,7 @@ export function App() {
       setPreviewVersion(undefined);
       versionDirty.current = false;
       localStorage.setItem('studio-active-document', id);
+      window.history.replaceState(null, '', `?document=${encodeURIComponent(id)}`);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -164,7 +169,9 @@ export function App() {
     initialLoad.current = true;
     void reloadList()
       .then((list) => {
-        const active = localStorage.getItem('studio-active-document');
+        const active =
+          new URLSearchParams(window.location.search).get('document') ??
+          localStorage.getItem('studio-active-document');
         const first = list.find((item) => item.id === active) ?? list[0];
         if (first) return openDocument(first.id);
         setLoading(false);
@@ -288,12 +295,16 @@ export function App() {
               list.map((job) => updates.find((update) => update.id === job.id) ?? job),
             ),
           )
-          .catch((e) => setError(message(e)));
+          .catch((e) => setError(message(e)))
+          .finally(() => {
+            pollAttempt.current++;
+            setPollTick((value) => value + 1);
+          });
       },
-      pending.some((job) => job.status === 'running') ? 1400 : 800,
+      Math.min(5000, 800 * 1.5 ** Math.min(5, pollAttempt.current)),
     );
     return () => clearTimeout(timer);
-  }, [exports]);
+  }, [exports, pollTick]);
   useEffect(() => {
     if (!dialog && !linkOpen) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -468,12 +479,22 @@ export function App() {
     try {
       await flush();
       const job = await api<ExportRecord>(`/api/documents/${doc.id}/exports`, json('POST'));
+      pollAttempt.current = 0;
       setExports((list) => [job, ...list].slice(0, 20));
       setExportOpen(true);
     } catch (e) {
       setError(message(e));
     } finally {
       setExportBusy(false);
+    }
+  };
+  const retryExport = async (id: string) => {
+    try {
+      const job = await api<ExportRecord>(`/api/exports/${id}/retry`, json('POST'));
+      pollAttempt.current = 0;
+      setExports((list) => [job, ...list].slice(0, 20));
+    } catch (e) {
+      setError(message(e));
     }
   };
   const showVersions = async () => {
@@ -679,10 +700,20 @@ export function App() {
             </p>
           )}
         </nav>
-        <button className="import-button" onClick={() => importInput.current?.click()}>
-          <Icon name="upload" size={17} />
-          Import markdown<span>.md</span>
-        </button>
+        <div className="import-actions">
+          <button className="import-button" onClick={() => importInput.current?.click()}>
+            <Icon name="upload" size={17} />
+            Import markdown<span>.md</span>
+          </button>
+          <button
+            className="icon-button"
+            aria-label="Import folder with images"
+            title="Import folder with images"
+            onClick={() => importFolderInput.current?.click()}
+          >
+            <Icon name="folder" size={17} />
+          </button>
+        </div>
         <div className="sidebar-tip">
           <span className="tip-icon">
             <Icon name="spark" size={17} />
@@ -1088,10 +1119,11 @@ export function App() {
                 </strong>
                 <small>
                   {job.error ||
-                    new Date(job.created_at).toLocaleTimeString(undefined, {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    `${job.title ?? 'Document'} · ` +
+                      new Date(job.created_at).toLocaleTimeString(undefined, {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
                 </small>
               </div>
               {job.status === 'done' ? (
@@ -1099,7 +1131,7 @@ export function App() {
                   Download
                 </a>
               ) : job.status === 'failed' ? (
-                <button className="text-button" onClick={() => void exportPdf()}>
+                <button className="text-button" onClick={() => void retryExport(job.id)}>
                   Retry
                 </button>
               ) : (
@@ -1304,6 +1336,20 @@ export function App() {
         multiple
         accept=".md,image/*"
         aria-label="Import markdown and images"
+        onChange={(event) => {
+          void importMarkdown(Array.from(event.target.files ?? []));
+          event.target.value = '';
+        }}
+      />
+      <input
+        className="sr-only"
+        ref={(element) => {
+          importFolderInput.current = element;
+          element?.setAttribute('webkitdirectory', '');
+        }}
+        type="file"
+        multiple
+        aria-label="Import document folder"
         onChange={(event) => {
           void importMarkdown(Array.from(event.target.files ?? []));
           event.target.value = '';

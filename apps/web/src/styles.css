@@ -324,6 +324,14 @@ textarea {
   font-size: var(--text-sm);
   text-align: left;
 }
+.import-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.import-actions .import-button {
+  flex: 1;
+}
 .import-button:hover {
   color: var(--brand);
 }

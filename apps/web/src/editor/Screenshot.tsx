@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import {
   clamp,
   cropRect,
+  cropPixels,
   moveRect,
   pixels,
   rectFromPoints,
@@ -353,8 +354,13 @@ export function Screenshot({
       </div>
     );
   const full = editing && tool === 'crop',
-    crop = full ? { x: 0, y: 0, w: 1, h: 1 } : cropRect(edits),
-    view = pixels(crop, asset);
+    view = full ? { x: 0, y: 0, w: asset.width, h: asset.height } : cropPixels(edits, asset),
+    crop = {
+      x: view.x / asset.width,
+      y: view.y / asset.height,
+      w: view.w / asset.width,
+      h: view.h / asset.height,
+    };
   const selection =
     tool === 'crop' ? cropRect(edits) : edits.annotations.find((a) => a.id === selected);
   const selectionPx = selection ? pixels(selection, asset) : undefined;
