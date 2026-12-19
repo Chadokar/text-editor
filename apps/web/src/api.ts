@@ -13,6 +13,10 @@ export async function api<T>(url: string, options: RequestInit = {}): Promise<T>
       ...(typeof options.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
       ...options.headers,
     },
+  }).catch((error: unknown) => {
+    if (error instanceof TypeError)
+      throw new ApiError("The server can't be reached. Your edits are kept in this browser.", 0);
+    throw error;
   });
   if (!response.ok) {
     const error = await response

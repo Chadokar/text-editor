@@ -105,4 +105,81 @@ describe('serialized autosave and recovery', () => {
     );
     expect(new ImageSave(asset).asset.edits).toEqual(emptyEdits());
   });
+  it('stays offline while editing, retains the latest draft, and retries with backoff', async () => {
+    let markdown = 'Before going offline';
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(Response.json({ ...doc, rev: 1 }));
+    vi.stubGlobal('fetch', fetch);
+    const save = new DocumentSave(
+      doc,
+      () => markdown,
+      () => {},
+    );
+    save.changed();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(save.status).toBe('Offline');
+    markdown = 'More offline edits';
+    save.changed();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(save.status).toBe('Offline');
+    expect(readDraft(doc)?.markdown).toBe(markdown);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(3999);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(save.status).toBe('Saved');
+    expect(readDraft(doc)).toBeUndefined();
+    save.destroy();
+  });
+  it('keeps the recovery draft without retrying a rejected 400 request', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(Response.json({ error: 'Invalid data' }, { status: 400 }));
+    vi.stubGlobal('fetch', fetch);
+    const save = new DocumentSave(
+      doc,
+      () => 'Local draft',
+      () => {},
+    );
+    save.changed();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(save.status).toBe('Save failed');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(readDraft(doc)?.markdown).toBe('Local draft');
+    save.destroy();
+  });
+  it('retries a failed image save immediately when the browser comes online', async () => {
+    const asset = {
+      id: 'image',
+      width: 100,
+      height: 100,
+      mime: 'image/png',
+      edits: emptyEdits(),
+      edits_rev: 0,
+    };
+    const edits = { ...emptyEdits(), crop: { x: 0, y: 0, w: 0.5, h: 0.5 } };
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(Response.json({ ...asset, edits, edits_rev: 1 }));
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('fetch', fetch);
+    const save = new ImageSave(asset);
+    save.change(edits);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(save.status).toBe('Offline');
+    expect(localStorage.getItem('studio-image-image')).toContain('"edits_rev":0');
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(save.status).toBe('Saved');
+    expect(save.asset.edits).toEqual(edits);
+    expect(localStorage.getItem('studio-image-image')).toBeNull();
+    save.destroy();
+  });
 });
