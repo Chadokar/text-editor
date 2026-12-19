@@ -180,6 +180,8 @@ class ImageNode implements NodeView {
     private readonly owner: RichEditor,
   ) {
     this.dom.className = 'document-image';
+    if (owner.options.changedImages?.has(node.attrs.assetId))
+      this.dom.classList.add('version-image-changed');
     this.dom.contentEditable = 'false';
     const rememberSelection = (event: Event) => {
       if ((event.target as Element).closest('.screenshot-render[role="button"]'))
@@ -197,7 +199,6 @@ class ImageNode implements NodeView {
         alt={this.node.attrs.alt}
         readOnly={this.owner.options.readOnly}
         versionEdits={this.owner.options.versionEdits?.[this.node.attrs.assetId]}
-        onChange={() => this.owner.options.onImageChange?.()}
         changed={
           this.owner.options.changedImages?.has(this.node.attrs.assetId)
             ? 'Image edits differ'
@@ -272,7 +273,6 @@ export type EditorOptions = {
   changedImages?: ReadonlySet<string>;
   onChange: (previous: ProseMirrorNode, next: ProseMirrorNode) => void;
   onImport?: (files: File[]) => void;
-  onImageChange?: () => void;
   onError: (message: string) => void;
   onLink?: () => void;
 };

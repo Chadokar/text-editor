@@ -104,7 +104,6 @@ export function History({
     setBusy(true);
     setError('');
     try {
-      const sequence = session.editSequence;
       await session.flush();
       const previous = (await api<Entry[]>(`/api/documents/${id}/versions`))[0] ?? latest.current;
       const version = await api<VersionRecord>(
@@ -112,7 +111,6 @@ export function History({
         json('POST', { label: label.trim() || 'Saved version' }),
       );
       if (previous?.id === version.id) notify(`Nothing has changed since "${version.label}".`);
-      session.namedVersionSaved(sequence);
       if (alive.current) {
         setLabel('');
         await refresh();
@@ -317,7 +315,15 @@ function Preview({
       onChange: () => {},
       onError: () => {},
     });
-    return () => editor.destroy();
+    const frame = requestAnimationFrame(() =>
+      host.current
+        ?.querySelector('.version-changed, .version-image-changed')
+        ?.scrollIntoView({ block: 'center' }),
+    );
+    return () => {
+      cancelAnimationFrame(frame);
+      editor.destroy();
+    };
   }, [version, details]);
   return (
     <section

@@ -26,9 +26,6 @@ export class DocumentSession {
   private ids = new Set<string>();
   private previousAssetDoc: object | undefined;
   private listeners = new Set<() => void>();
-  private timer?: ReturnType<typeof setTimeout>;
-  private sequence = 0;
-  private disposed = false;
   private unsubscribeImages: () => void;
   constructor(
     host: HTMLDivElement,
@@ -44,11 +41,9 @@ export class DocumentSession {
       onLink,
       onImport,
       onError: report,
-      onImageChange: () => this.markEdited(),
       onChange: (previous, next) => {
         this.save.title = followHeading(this.save.title, previous, next);
         this.save.changed();
-        this.markEdited();
       },
     });
     this.save = new DocumentSave(
@@ -67,7 +62,6 @@ export class DocumentSession {
     });
     if (recovered) {
       this.save.recover(recovered);
-      this.markEdited();
       if (recovered.rev === doc.rev) notify('Recovered unsaved edits from this browser.');
     }
   }
@@ -103,32 +97,6 @@ export class DocumentSession {
     if (this.save.title === title) return;
     this.save.title = title;
     this.save.changed();
-    this.markEdited();
-  }
-  private markEdited() {
-    const sequence = ++this.sequence;
-    clearTimeout(this.timer);
-    const snapshot = async () => {
-      if (this.disposed || sequence !== this.sequence) return;
-      try {
-        await this.flush();
-        if (!this.disposed && sequence === this.sequence)
-          await api<unknown>(
-            `/api/documents/${this.save.doc.id}/versions`,
-            json('POST', { label: 'Automatic snapshot' }),
-          );
-      } catch {
-        if (!this.disposed && sequence === this.sequence)
-          this.timer = setTimeout(() => void snapshot(), 60_000);
-      }
-    };
-    this.timer = setTimeout(() => void snapshot(), 60_000);
-  }
-  namedVersionSaved(sequence: number) {
-    if (sequence === this.sequence) clearTimeout(this.timer);
-  }
-  get editSequence() {
-    return this.sequence;
   }
   async copy() {
     const doc = this.editor.view.state.doc;
@@ -158,8 +126,6 @@ export class DocumentSession {
     );
   }
   destroy() {
-    this.disposed = true;
-    clearTimeout(this.timer);
     this.unsubscribeImages();
     this.save.destroy();
     this.editor.destroy();

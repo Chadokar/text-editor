@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { Edits } from '@editor/shared';
 import type { ImageSave } from '../../persistence';
 
-export function useEditHistory(controller: ImageSave, onChange: () => void) {
+export function useEditHistory(controller: ImageSave) {
   const stacks = useRef({ undo: [] as Edits[], redo: [] as Edits[], nudgeAt: -Infinity });
   const [, refresh] = useState(0);
   const state = stacks.current;
@@ -19,7 +19,6 @@ export function useEditHistory(controller: ImageSave, onChange: () => void) {
     state.redo.length = 0;
     controller.change(next);
     refresh((n) => n + 1);
-    onChange();
   }
 
   function travel(direction: 'undo' | 'redo') {
@@ -29,7 +28,6 @@ export function useEditHistory(controller: ImageSave, onChange: () => void) {
     state.nudgeAt = -Infinity;
     controller.change(value);
     refresh((n) => n + 1);
-    onChange();
   }
 
   return {

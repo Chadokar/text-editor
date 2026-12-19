@@ -28,7 +28,6 @@ type Props = {
   alt: string;
   onAlt: (alt: string) => void;
   onDelete: () => void;
-  onChange: () => void;
   onClose: (target?: Element) => void;
   onImageError: () => void;
   imageAlert: ReactNode;
@@ -52,7 +51,6 @@ export function ImageEditor({
   alt,
   onAlt,
   onDelete,
-  onChange,
   onClose,
   onImageError,
   imageAlert,
@@ -75,7 +73,7 @@ export function ImageEditor({
   const [text, setText] = useState<Annotation>();
   const activeText = useRef<Annotation>(undefined);
   const frame = useRef<HTMLDivElement>(null);
-  const history = useEditHistory(controller, onChange);
+  const history = useEditHistory(controller);
   const full = tool === 'crop';
   const view = full
     ? { x: 0, y: 0, w: asset.width, h: asset.height }

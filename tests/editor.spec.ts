@@ -325,6 +325,23 @@ test('versions restore text and annotations while preserving a pre-restore versi
   await expect(page.getByRole('button', { name: /Before restore/ })).toBeVisible();
 });
 
+test('the original is kept automatically and its preview opens at the first difference', async ({
+  page,
+}) => {
+  const doc = await create(
+    page,
+    Array.from({ length: 60 }, (_, index) => `Paragraph ${index + 1}`).join('\n\n'),
+  );
+  await page.getByText('Paragraph 55', { exact: true }).click();
+  await page.keyboard.type(' edited');
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/documents/${doc.id}`)).json()).markdown)
+    .toContain('Paragraph 55 edited');
+  await page.getByRole('button', { name: 'Version history', exact: true }).click();
+  await page.getByRole('button', { name: /Original document/ }).click();
+  await expect(page.locator('.version-preview .version-changed')).toHaveText('Paragraph 55');
+  await expect(page.locator('.version-preview .version-changed')).toBeInViewport();
+});
 test('a new heading names the document until it is renamed', async ({ page }) => {
   await create(page);
   await page.getByRole('button', { name: 'New document', exact: true }).click();

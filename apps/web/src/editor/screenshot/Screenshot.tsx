@@ -14,7 +14,6 @@ type Props = {
   changed?: string;
   onDelete: () => void;
   onClone: (asset: Asset) => void;
-  onChange: () => void;
   onExit: () => void;
   onAlt: (alt: string) => void;
 };
@@ -33,7 +32,6 @@ function ImageFigure({
   changed,
   onDelete,
   onClone,
-  onChange,
   onExit,
   onAlt,
 }: Props) {
@@ -190,7 +188,7 @@ function ImageFigure({
     <div className={`screenshot${entry ? ' is-editing' : ''}`} ref={host}>
       {entry && !readOnly ? (
         <ImageEditor
-          {...{ controller, entry, imageHref, id, alt, onAlt, onDelete, onChange }}
+          {...{ controller, entry, imageHref, id, alt, onAlt, onDelete }}
           onClose={close}
           imageAlert={imageAlert}
           saveAlert={saveAlert}
