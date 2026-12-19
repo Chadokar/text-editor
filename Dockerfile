@@ -1,6 +1,7 @@
 FROM mcr.microsoft.com/playwright:v1.52.0-noble
 WORKDIR /app
-RUN npm install -g node@24.13.0 npm@10.9.2
+# The base image ships an older Node in /usr/bin. This one comes first on the PATH.
+COPY --from=node:24.13.0-bookworm-slim /usr/local/bin/node /usr/local/bin/node
 ENV NODE_ENV=production PLAYWRIGHT_BROWSERS_PATH=/ms-playwright HOST=0.0.0.0
 COPY package*.json ./
 COPY apps/server/package.json apps/server/package.json
