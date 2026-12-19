@@ -8,6 +8,7 @@ export function openDatabase(directory: string) {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
+  // Rows are read in insertion order, which an index on the filter column alone already provides.
   db.exec(`CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS documents (
       id TEXT PRIMARY KEY, title TEXT NOT NULL, markdown TEXT NOT NULL DEFAULT '',
@@ -21,14 +22,17 @@ export function openDatabase(directory: string) {
     CREATE TABLE IF NOT EXISTS versions (
       id TEXT PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
       created_at TEXT NOT NULL, label TEXT NOT NULL, markdown TEXT NOT NULL, asset_edits_json TEXT NOT NULL);
-    CREATE INDEX IF NOT EXISTS versions_document ON versions(document_id, created_at DESC);
+    DROP INDEX IF EXISTS versions_document;
+    CREATE INDEX IF NOT EXISTS versions_by_document ON versions(document_id);
     CREATE TABLE IF NOT EXISTS exports (
       id TEXT PRIMARY KEY, document_id TEXT NOT NULL, status TEXT NOT NULL,
       snapshot_json TEXT NOT NULL, content_hash TEXT NOT NULL, file_path TEXT, error TEXT,
       attempts INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT);
-    CREATE INDEX IF NOT EXISTS exports_queue ON exports(status, created_at);
+    DROP INDEX IF EXISTS exports_queue;
+    DROP INDEX IF EXISTS exports_document;
+    CREATE INDEX IF NOT EXISTS exports_by_status ON exports(status);
+    CREATE INDEX IF NOT EXISTS exports_by_document ON exports(document_id);
     CREATE INDEX IF NOT EXISTS exports_hash ON exports(content_hash, status);
-    CREATE INDEX IF NOT EXISTS exports_document ON exports(document_id, created_at DESC);
     INSERT OR IGNORE INTO migrations VALUES (1);`);
   return db;
 }
