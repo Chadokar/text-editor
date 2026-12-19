@@ -20,3 +20,36 @@ jobs:
         with:
           name: browser-failures
           path: test-results/
+
+  docker:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --wait
+      - run: node scripts/smoke.mjs
+      - run: docker compose logs
+        if: failure()
+
+  start:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm start > start.log 2>&1 & node scripts/smoke.mjs
+      - run: cat start.log
+        if: failure()

@@ -24,6 +24,7 @@ export default ts.config(
         Buffer: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
+        fetch: 'readonly',
         URL: 'readonly',
       },
     },
