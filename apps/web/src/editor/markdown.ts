@@ -1,5 +1,4 @@
 import MarkdownIt from 'markdown-it';
-import Token from 'markdown-it/lib/token.mjs';
 import { Schema } from 'prosemirror-model';
 import {
   schema as basicSchema,
@@ -8,7 +7,7 @@ import {
   MarkdownParser,
   MarkdownSerializer,
 } from 'prosemirror-markdown';
-import { safeLink } from '@editor/shared';
+import { blockImages, safeLink } from '@editor/shared';
 
 const cellAttrs = {
   colspan: { default: 1 },
@@ -115,58 +114,7 @@ export const schema = new Schema({
 const tokenizer = new MarkdownIt({ html: false, linkify: false, typographer: false });
 tokenizer.enable(['table', 'strikethrough']);
 tokenizer.validateLink = safeLink;
-tokenizer.core.ruler.after('inline', 'block_images', (state) => {
-  const result: Token[] = [];
-  for (let i = 0; i < state.tokens.length; i++) {
-    const open = state.tokens[i],
-      inline = state.tokens[i + 1];
-    if (
-      open.type !== 'paragraph_open' ||
-      inline?.type !== 'inline' ||
-      !inline.children?.some((c) => c.type === 'image')
-    ) {
-      result.push(open);
-      continue;
-    }
-    let children: Token[] = [];
-    const marks: Token[] = [];
-    const flush = () => {
-      const first = children.find((child) => child.nesting === 0),
-        last = children.findLast((child) => child.nesting === 0);
-      if (first?.type === 'text') first.content = first.content.trimStart();
-      if (last?.type === 'text') last.content = last.content.trimEnd();
-      children = children.filter((child) => child.type !== 'text' || child.content);
-      if (!children.some((child) => child.nesting === 0)) {
-        children = [];
-        return;
-      }
-      const content = new Token('inline', '', 0);
-      content.children = children;
-      result.push(
-        new Token('paragraph_open', 'p', 1),
-        content,
-        new Token('paragraph_close', 'p', -1),
-      );
-      children = [];
-    };
-    for (const child of inline.children) {
-      if (child.type === 'image') {
-        for (const mark of [...marks].reverse())
-          children.push(new Token(mark.type.replace(/_open$/, '_close'), mark.tag, -1));
-        flush();
-        result.push(child);
-        children = [...marks];
-      } else {
-        if (child.nesting === 1) marks.push(child);
-        else if (child.nesting === -1) marks.pop();
-        children.push(child);
-      }
-    }
-    flush();
-    i += 2;
-  }
-  state.tokens = result;
-});
+tokenizer.use(blockImages);
 export const parser = new MarkdownParser(schema, tokenizer, {
   ...defaultMarkdownParser.tokens,
   image: {

@@ -3,7 +3,15 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { root } from './config';
-import { escapeHtml, renderEditsSvg, cropPixels, safeLink, type Snapshot } from '@editor/shared';
+import {
+  escapeHtml,
+  renderEditsSvg,
+  cropPixels,
+  safeLink,
+  type Snapshot,
+  blockImages,
+  blockImagesSource,
+} from '@editor/shared';
 import { assetPipelineVersion, type Assets } from './assets';
 
 export const markdown = new MarkdownIt({
@@ -14,15 +22,15 @@ export const markdown = new MarkdownIt({
 });
 markdown.enable(['table', 'strikethrough']);
 markdown.validateLink = safeLink;
+markdown.use(blockImages);
 const assetId = (src: string | null) => src?.match(/^\/assets\/([\w-]+)$/)?.[1];
 /** Assets the document shows as images. An address that only appears in text does not count. */
 export function imageIds(source: string): string[] {
   const ids = new Set<string>();
-  for (const token of markdown.parse(source, {}))
-    for (const child of token.children ?? []) {
-      const id = child.type === 'image' && assetId(child.attrGet('src'));
-      if (id) ids.add(id);
-    }
+  for (const token of markdown.parse(source, {})) {
+    const id = token.type === 'image' && assetId(token.attrGet('src'));
+    if (id) ids.add(id);
+  }
   return [...ids];
 }
 
@@ -49,6 +57,7 @@ export const renderFingerprint = createHash('sha256')
   .update(printCss)
   .update(renderEditsSvg.toString())
   .update(cropPixels.toString())
+  .update(blockImagesSource)
   .update(readFileSync(join(root, 'public/fonts/stack-sans-text.ttf')))
   .update(readFileSync(join(root, 'public/fonts/newsreader.ttf')))
   .update(readFileSync(join(root, 'public/fonts/studio.ttf')))
@@ -80,33 +89,12 @@ export async function renderSnapshot(snapshot: Snapshot, assets: Assets): Promis
     );
   };
   // Block figures must be siblings of paragraphs so Chromium can keep them together.
-  const renderInline = (children: NonNullable<(typeof tokens)[number]['children']>) => {
-    let html = '',
-      inline: typeof children = [];
-    const flush = () => {
-      if (inline.length)
-        html += `<p>${markdown.renderer.renderInline(inline, markdown.options, {})}</p>`;
-      inline = [];
-    };
-    for (const child of children) {
-      if (child.type === 'image') {
-        flush();
-        html += image(child.attrGet('src') ?? '', child.content);
-      } else inline.push(child);
-    }
-    flush();
-    return html;
-  };
-  let body = '';
-  for (let i = 0; i < tokens.length; i++) {
-    if (
-      tokens[i].type === 'paragraph_open' &&
-      tokens[i + 1]?.type === 'inline' &&
-      tokens[i + 1].children?.some((t) => t.type === 'image')
-    ) {
-      body += renderInline(tokens[i + 1].children!);
-      i += 2;
-    } else body += markdown.renderer.render([tokens[i]], markdown.options, {});
-  }
+  const body = tokens
+    .map((token) =>
+      token.type === 'image'
+        ? image(token.attrGet('src') ?? '', token.content)
+        : markdown.renderer.render([token], markdown.options, {}),
+    )
+    .join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(snapshot.title)}</title><style>${theme}\n${printCss}</style></head><body>${body}</body></html>`;
 }

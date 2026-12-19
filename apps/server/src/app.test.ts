@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { emptyEdits, type Asset, type DocumentRecord, type VersionRecord } from '@editor/shared';
 import { buildApp } from './app';
+import { renderSnapshot } from './html';
 
 describe('local API', () => {
   let studio: Awaited<ReturnType<typeof buildApp>>, directory: string;
@@ -221,6 +222,30 @@ describe('local API', () => {
     expect(studio.documents.get(owner.id).updated_at).not.toBe(before.updated_at);
     studio.documents.restore(other.id, version.id, 0);
     expect(studio.assets.get(asset.id).edits.crop).toEqual(crop);
+  });
+  it('prints edited images from headings and tables below their text', async () => {
+    const { id } = await upload();
+    const note = {
+      id: 'note',
+      type: 'text' as const,
+      ...{ x: 0.3, y: 0.3, w: 0.2, h: 0.1, z: 0 },
+      ...{ fontSize: 0.03, strokeWidth: 0.003, color: '#d92d20', opacity: 1 },
+      lines: ['Important'],
+    };
+    const image = `![image](/assets/${id})`;
+    const html = await renderSnapshot(
+      {
+        title: 'Guide',
+        markdown: `# Heading ${image}\n\n| A |\n| --- |\n| cell ${image} |`,
+        assets: { [id]: { ...emptyEdits(), annotations: [note] } },
+      },
+      studio.assets,
+    );
+    const body = html.slice(html.indexOf('<body>'));
+    expect(body).not.toContain('<img');
+    expect(body.match(/Important/g)).toHaveLength(2);
+    expect(body).toMatch(/Heading<\/h1>\s*<figure[^]*<\/figure>\s*<table>[^]*cell<\/td>/);
+    expect(body).toMatch(/<\/table>\s*<figure/);
   });
   it('rejects invalid payloads and cross-origin mutations with JSON errors', async () => {
     expect(
