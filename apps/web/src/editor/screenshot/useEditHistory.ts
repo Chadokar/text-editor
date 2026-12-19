@@ -7,9 +7,11 @@ export function useEditHistory(controller: ImageSave) {
   const [, refresh] = useState(0);
   const state = stacks.current;
 
-  function commit(next: Edits, nudge = false) {
-    const before = controller.asset.edits;
-    if (JSON.stringify(next) === JSON.stringify(before)) return;
+  /** `before` is the state undo returns to when the change was already shown step by step. */
+  function commit(next: Edits, nudge = false, before = controller.asset.edits) {
+    const key = JSON.stringify(next);
+    if (key !== JSON.stringify(controller.asset.edits)) controller.change(next);
+    if (key === JSON.stringify(before)) return;
     const now = performance.now();
     if (!nudge || now - state.nudgeAt > 300) {
       if (state.undo.length === 100) state.undo.shift();
@@ -17,7 +19,6 @@ export function useEditHistory(controller: ImageSave) {
     }
     state.nudgeAt = nudge ? now : -Infinity;
     state.redo.length = 0;
-    controller.change(next);
     refresh((n) => n + 1);
   }
 

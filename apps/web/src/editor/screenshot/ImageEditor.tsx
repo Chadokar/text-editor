@@ -72,6 +72,7 @@ export function ImageEditor({
   const [colorPreview, setColorPreview] = useState<string>();
   const [text, setText] = useState<Annotation>();
   const activeText = useRef<Annotation>(undefined);
+  const beforeText = useRef(asset.edits);
   const frame = useRef<HTMLDivElement>(null);
   const history = useEditHistory(controller);
   const full = tool === 'crop';
@@ -80,7 +81,9 @@ export function ImageEditor({
     : cropPixels(asset.edits, asset);
   const scale = useViewport(view, entry);
   const focus = () => scale.viewport.current?.focus({ preventScroll: true });
-  const selection = asset.edits.annotations.find((a) => a.id === selected);
+  // Typed text is saved as it changes, but the canvas keeps showing the state it started from.
+  const settled = text ? beforeText.current : asset.edits;
+  const selection = settled.annotations.find((a) => a.id === selected);
   const styled = text ?? selection;
   const style = {
     color: colorPreview ?? styled?.color ?? defaults.color,
@@ -119,6 +122,7 @@ export function ImageEditor({
 
   function editText(annotation: Annotation) {
     activeText.current = annotation;
+    beforeText.current = controller.asset.edits;
     setText(annotation);
     select(annotation.id);
   }
@@ -135,33 +139,33 @@ export function ImageEditor({
     );
   }
 
+  /** The edits with the text being typed applied to the state from before typing began. */
+  function withText(current: Annotation, value: string): Edits {
+    const edits = beforeText.current;
+    const exists = edits.annotations.find((a) => a.id === current.id);
+    if (!value.trim())
+      return { ...edits, annotations: edits.annotations.filter((a) => a.id !== current.id) };
+    const next = annotationText(current, value, asset);
+    if (!exists) return { ...edits, annotations: [...edits.annotations, next] };
+    return value === exists.lines?.join('\n') &&
+      next.color === exists.color &&
+      next.fontSize === exists.fontSize
+      ? edits
+      : replace(next, edits);
+  }
+
+  function typeText(value: string) {
+    if (activeText.current) controller.change(withText(activeText.current, value));
+  }
+
   function finishText(value: string, returnFocus = false) {
     const current = activeText.current;
     if (!current) return;
     activeText.current = undefined;
     setText(undefined);
-    const edits = controller.asset.edits;
-    const exists = edits.annotations.find((a) => a.id === current.id);
     setTool('select');
-    if (value.trim()) {
-      const next = annotationText(current, value, asset);
-      if (
-        value !== exists?.lines?.join('\n') ||
-        next.color !== exists.color ||
-        next.fontSize !== exists.fontSize
-      )
-        history.commit(
-          exists ? replace(next, edits) : { ...edits, annotations: [...edits.annotations, next] },
-        );
-      select(next.id);
-    } else {
-      if (exists)
-        history.commit({
-          ...edits,
-          annotations: edits.annotations.filter((a) => a.id !== current.id),
-        });
-      select();
-    }
+    history.commit(withText(current, value), false, beforeText.current);
+    select(value.trim() ? current.id : undefined);
     if (returnFocus) focus();
   }
 
@@ -177,7 +181,7 @@ export function ImageEditor({
     commit: history.commit,
     finishShape,
   });
-  const edits = drag.preview ?? asset.edits;
+  const edits = drag.preview ?? settled;
   const renderEdits = useMemo<Edits>(() => {
     if (text) return { ...edits, annotations: edits.annotations.filter((a) => a.id !== text.id) };
     if (colorPreview && selected)
@@ -256,6 +260,7 @@ export function ImageEditor({
     if (activeText.current) {
       activeText.current = { ...activeText.current, ...patch };
       setText(activeText.current);
+      typeText(frame.current?.querySelector('textarea')?.value ?? '');
       return;
     }
     if (!selection) return;
@@ -370,6 +375,7 @@ export function ImageEditor({
           onImageError,
           imageAlert,
           editText,
+          typeText,
           finishText,
         }}
         selecting={tool === 'select'}

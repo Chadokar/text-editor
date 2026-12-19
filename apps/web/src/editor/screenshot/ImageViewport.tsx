@@ -22,6 +22,7 @@ export function ImageViewport({
   onImageError,
   imageAlert,
   editText,
+  typeText,
   finishText,
 }: {
   asset: Asset;
@@ -39,6 +40,7 @@ export function ImageViewport({
   onImageError: () => void;
   imageAlert: ReactNode;
   editText: (a: Annotation) => void;
+  typeText: (value: string) => void;
   finishText: (value: string, focus?: boolean) => void;
 }) {
   const { width, height, surfaceWidth, gutter } = scale.metrics;
@@ -106,6 +108,7 @@ export function ImageViewport({
               size={asset}
               view={view}
               units={scale.units}
+              type={typeText}
               finish={finishText}
             />
           )}

@@ -30,12 +30,14 @@ export function TextInput({
   size,
   view,
   units,
+  type,
   finish,
 }: {
   annotation: Annotation;
   size: Size;
   view: Rect;
   units: number;
+  type: (value: string) => void;
   finish: (value: string, focus?: boolean) => void;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
@@ -68,6 +70,7 @@ export function TextInput({
         defaultValue={original}
         onInput={(event) => {
           if (mirror.current) mirror.current.textContent = event.currentTarget.value + '\u00a0';
+          type(event.currentTarget.value);
         }}
         onBlur={(event) => {
           // Choosing a custom color moves focus, but the text is still being edited.
