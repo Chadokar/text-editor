@@ -17,9 +17,9 @@ Open **http://localhost:3000**. Run either command from this directory. On an em
 ## Using the editor
 
 - The page shows exactly what the PDF contains. The document name in the top bar follows the first heading until you rename it; renaming never changes the Markdown.
-- Write in a single rich text surface. Markdown shortcuts include `# `, `> `, `- `, `1. `, `**bold**`, `*italic*`, inline backticks, fenced code, and links. The toolbar shows the active formatting and each control's shortcut. Tables, code blocks, and links show their own actions while the cursor is inside them.
+- Write in a single rich text surface. Markdown shortcuts include `# `, `> `, `- `, `1. `, `**bold**`, `*italic*`, inline backticks, fenced code, and links. The toolbar shows the active formatting and each control's shortcut. **Insert table** opens a size picker. Tables, images, and dividers are added below the current paragraph. Tables, code blocks, and links show their own actions while the cursor is inside them, including a language menu for code.
 - Insert images with the image button, clipboard paste, or drag and drop. Each upload shows its progress in place, where it can be cancelled or retried.
-- Click an image to edit it without leaving the document. Draw rectangles, ellipses, arrows, text, and blur regions, or crop. Drag an annotation to move it, use its handles to resize it, and double-click text to change it. `V R O A T B C` pick tools, arrow keys nudge, `Ctrl/Cmd+D` duplicates, and `+`, `-`, `0` zoom. Tall images add an overview strip for quick navigation. `Esc` or **Done** returns to writing at the same cursor and scroll position.
+- Click an image to edit it without leaving the document. Draw rectangles, ellipses, arrows, text, and blur regions, or crop. Drag an annotation to move it, use its handles to resize it, and double-click text to change it. Choose a preset color, or open the last swatch for a custom one by dragging or typing a hex value; recent custom colors are remembered. Style changes apply while you type text. `V R O A T B C` pick tools, arrow keys nudge, `Ctrl/Cmd+D` duplicates, and `+`, `-`, `0` zoom. Tall images add an overview strip for quick navigation. `Esc` or **Done** returns to writing at the same cursor and scroll position.
 - `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z` undo and redo. While editing an image, these shortcuts affect that image only.
 - Use the library to create, search (`/`), rename (`F2`), duplicate, and delete documents. **Import** accepts a `.md` file with its images or a whole folder, then lists which images were found before importing. Markdown files can also be dropped anywhere on the window.
 - Changes save automatically. While the server is unreachable, edits stay in the browser and sync when it returns. If another tab changed the document, choose **Save as a copy** or **Use the other version**.
@@ -74,25 +74,25 @@ Set environment variables before starting the server, or add them under `environ
 
 ## Where to change things
 
-| Change                                        | Location                                |
-| --------------------------------------------- | --------------------------------------- |
-| Colors, type, spacing, radii, print theme     | `apps/web/src/tokens.css`               |
-| Buttons, menus, dialogs, notifications        | `apps/web/src/ui/`, `styles/base.css`   |
-| Top bar, toolbars, outline, document sessions | `apps/web/src/workspace/`               |
-| Document library and Markdown import          | `apps/web/src/library/`                 |
-| Export panel and polling                      | `apps/web/src/exports/`                 |
-| Version history and comparison                | `apps/web/src/history/`                 |
-| Markdown nodes, parser, serializer            | `apps/web/src/editor/markdown.ts`       |
-| Input rules, commands, shortcuts, tables      | `apps/web/src/editor/editor.tsx`        |
-| Image uploads                                 | `apps/web/src/editor/uploads.ts`        |
-| Screenshot tools, handles, crop, zoom         | `apps/web/src/editor/screenshot/`       |
-| Annotation schema, coordinate math, SVG       | `packages/shared/src/index.ts`          |
-| Saves, retries, and recovery drafts           | `apps/web/src/persistence.ts`           |
-| API routes and validation                     | `apps/server/src/app.ts`, `errors.ts`   |
-| Database schema and version operations        | `apps/server/src/db.ts`, `documents.ts` |
-| Image validation, preview, blur, crop         | `apps/server/src/assets.ts`             |
-| PDF markup and pagination                     | `apps/server/src/html.ts`               |
-| Queue, browser lifecycle, PDF normalization   | `apps/server/src/exports.ts`, `pdf.ts`  |
-| Sample documents                              | `fixtures/sample/`, `fixtures/samples/` |
+| Change                                          | Location                                |
+| ----------------------------------------------- | --------------------------------------- |
+| Colors, type, spacing, radii, print theme       | `apps/web/src/tokens.css`               |
+| Buttons, menus, popovers, color picker, dialogs | `apps/web/src/ui/`, `styles/base.css`   |
+| Top bar, toolbars, outline, document sessions   | `apps/web/src/workspace/`               |
+| Document library and Markdown import            | `apps/web/src/library/`                 |
+| Export panel and polling                        | `apps/web/src/exports/`                 |
+| Version history and comparison                  | `apps/web/src/history/`                 |
+| Markdown nodes, parser, serializer              | `apps/web/src/editor/markdown.ts`       |
+| Input rules, commands, shortcuts, tables        | `apps/web/src/editor/editor.tsx`        |
+| Image uploads                                   | `apps/web/src/editor/uploads.ts`        |
+| Screenshot tools, handles, crop, zoom           | `apps/web/src/editor/screenshot/`       |
+| Annotation schema, coordinate math, SVG         | `packages/shared/src/index.ts`          |
+| Saves, retries, and recovery drafts             | `apps/web/src/persistence.ts`           |
+| API routes and validation                       | `apps/server/src/app.ts`, `errors.ts`   |
+| Database schema and version operations          | `apps/server/src/db.ts`, `documents.ts` |
+| Image validation, preview, blur, crop           | `apps/server/src/assets.ts`             |
+| PDF markup and pagination                       | `apps/server/src/html.ts`               |
+| Queue, browser lifecycle, PDF normalization     | `apps/server/src/exports.ts`, `pdf.ts`  |
+| Sample documents                                | `fixtures/sample/`, `fixtures/samples/` |
 
 Fonts are bundled under `public/fonts/` with their SIL Open Font License files. See [NOTES.md](NOTES.md) for tradeoffs and follow-up work.
