@@ -14,6 +14,8 @@ export function historyDay(value: string) {
   const group = dayGroup(value);
   return group === 'Today' || group === 'Yesterday' ? group : dayLabel(value);
 }
+export const clockTime = (value: string) =>
+  new Date(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 export function relativeTime(value: string) {
   const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60_000));
   const group = dayGroup(value);

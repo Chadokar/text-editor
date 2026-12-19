@@ -109,6 +109,11 @@
 }
 .version-list h3 {
   margin: var(--space-3) 0 var(--space-1);
+}
+.export-panel h3 {
+  margin: 0 0 var(--space-1);
+}
+:is(.version-list, .export-panel) h3 {
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   color: var(--muted);

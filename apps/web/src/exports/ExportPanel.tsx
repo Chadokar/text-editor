@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ExportRecord } from '@editor/shared';
 import { Icon } from '../icons';
-import { relativeTime } from '../library/dates';
+import { clockTime, historyDay } from '../library/dates';
 import { IconButton } from '../ui/Button';
-import { downloadUrl, running, type useExports } from './useExports';
+import { downloadUrl, type useExports } from './useExports';
 import type { DocumentSession } from '../workspace/useDocuments';
 
 const descriptions = {
@@ -13,82 +14,111 @@ const descriptions = {
 };
 type Exports = ReturnType<typeof useExports>;
 
-function ExportPanel({ exports, onClose }: { exports: Exports; onClose: () => void }) {
-  const [retrying, setRetrying] = useState<string[]>([]);
-  const sorted = [...exports.jobs].sort(
-    (a, b) => Number(running(b)) - Number(running(a)) || b.created_at.localeCompare(a.created_at),
-  );
+function ExportItem({
+  job,
+  exports,
+  current,
+  latest,
+}: {
+  job: ExportRecord;
+  exports: Exports;
+  current?: boolean;
+  latest?: boolean;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const title = job.title ?? 'Document';
+  const time = `${historyDay(job.created_at)}, ${clockTime(job.created_at)}`;
   return (
-    <section
-      className="export-panel"
-      role="region"
-      aria-label="PDF exports"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          onClose();
-        }
-      }}
-    >
+    <li>
+      <div>
+        <strong>{current ? time : title}</strong>
+        <small>
+          {!current && `${time} · `}
+          {descriptions[job.status]}
+        </small>
+        {job.status === 'running' && <progress aria-label="Creating PDF" />}
+        {job.status === 'failed' && (
+          <>
+            <p>
+              {job.error &&
+              job.error.length <= 120 &&
+              !/timeout|browserType|page\.|call log/i.test(job.error)
+                ? job.error
+                : 'The PDF could not be created.'}
+            </p>
+            <small>Uses the document as it was when you exported it.</small>
+          </>
+        )}
+      </div>
+      {job.status === 'done' && (
+        <a
+          className={`button small ${latest ? 'primary' : ''}`}
+          href={downloadUrl(job.id)}
+          aria-label={`Download "${title}" from ${time}`}
+          download
+        >
+          Download
+        </a>
+      )}
+      {job.status === 'failed' && (
+        <button
+          className="button small"
+          disabled={retrying}
+          onClick={() => {
+            setRetrying(true);
+            void exports.retry(job.id).finally(() => setRetrying(false));
+          }}
+        >
+          Try again
+        </button>
+      )}
+    </li>
+  );
+}
+
+function ExportPanel({
+  exports,
+  documentId,
+  onClose,
+}: {
+  exports: Exports;
+  documentId: string;
+  onClose: () => void;
+}) {
+  const sorted = [...exports.jobs].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const current = sorted.filter((job) => job.document_id === documentId);
+  const others = sorted.filter((job) => job.document_id !== documentId);
+  return (
+    <section className="export-panel" role="region" aria-label="PDF exports">
       <div className="panel-heading">
         <h2>PDF exports</h2>
         <IconButton label="Close exports" icon="close" onClick={onClose} />
       </div>
-      {exports.pending > 0 && (
-        <p className="muted">
-          Keep writing. The PDF contains the document as it was when you exported it.
-        </p>
-      )}
-      {sorted.length ? (
-        <ul className="export-items">
-          {sorted.map((job) => (
-            <li key={job.id}>
-              <div>
-                <strong>{job.title ?? 'Document'}</strong>
-                <small>
-                  {relativeTime(job.created_at)} · {descriptions[job.status]}
-                </small>
-                {job.status === 'running' && <progress aria-label="Creating PDF" />}
-                {job.status === 'failed' && (
-                  <>
-                    <p>
-                      {job.error &&
-                      job.error.length <= 120 &&
-                      !/timeout|browserType|page\.|call log/i.test(job.error)
-                        ? job.error
-                        : 'The PDF could not be created.'}
-                    </p>
-                    <small>Uses the document as it was when you exported it.</small>
-                  </>
-                )}
-              </div>
-              {job.status === 'done' && (
-                <a className="button primary small" href={downloadUrl(job.id)} download>
-                  Download
-                </a>
-              )}
-              {job.status === 'failed' && (
-                <button
-                  className="button small"
-                  disabled={retrying.includes(job.id)}
-                  onClick={() => {
-                    setRetrying((ids) => [...ids, job.id]);
-                    void exports
-                      .retry(job.id)
-                      .finally(() => setRetrying((ids) => ids.filter((id) => id !== job.id)));
-                  }}
-                >
-                  Try again
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>No exports yet. Export a PDF and it will appear here.</p>
+      <div>
+        <h3>This document</h3>
+        {current.length ? (
+          <ul className="export-items">
+            {current.map((job, index) => (
+              <ExportItem key={job.id} job={job} exports={exports} current latest={!index} />
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">No exports yet. Export a PDF and it will appear here.</p>
+        )}
+      </div>
+      {others.length > 0 && (
+        <div>
+          <h3>Other documents</h3>
+          <ul className="export-items">
+            {others.map((job) => (
+              <ExportItem key={job.id} job={job} exports={exports} />
+            ))}
+          </ul>
+        </div>
       )}
       <footer className="muted">
-        Exports stay here after a reload and are deleted after a week.
+        Each PDF keeps the document as it was when you exported it. Exports are deleted after a
+        week.
       </footer>
     </section>
   );
@@ -102,15 +132,36 @@ export function ExportControls({
   session: DocumentSession;
 }) {
   const anchor = useRef<HTMLDivElement>(null);
+  const { open, show } = exports;
+  function close() {
+    show(false);
+    anchor.current?.querySelector<HTMLButtonElement>('.export-chevron')?.focus();
+  }
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!(event.target as Element).closest('.export-anchor, .toasts')) show(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [open]);
   return (
-    <div className="export-anchor" ref={anchor}>
+    <div
+      className="export-anchor"
+      ref={anchor}
+      onKeyDown={(event) => {
+        if (!open || event.key !== 'Escape') return;
+        event.stopPropagation();
+        close();
+      }}
+    >
       <button
         className="button primary export-start"
         aria-label={exports.busy ? 'Preparing…' : 'Export PDF'}
         disabled={exports.busy}
         onClick={() => void exports.start(session)}
       >
-        <Icon name="download" size={17} />
+        <Icon name="document" size={17} />
         <span className="control-label">{exports.busy ? 'Preparing…' : 'Export PDF'}</span>
       </button>
       <IconButton
@@ -118,24 +169,16 @@ export function ExportControls({
         label="Show exports"
         icon="down"
         tooltip="end"
-        aria-expanded={exports.open}
-        onClick={() => exports.show(!exports.open)}
+        aria-expanded={open}
+        onClick={() => show(!open)}
       >
         {exports.pending > 0 ? (
           <span className="export-count">{exports.pending}</span>
-        ) : exports.unseen ? (
+        ) : exports.unseen.length ? (
           <span className="export-ready" />
         ) : null}
       </IconButton>
-      {exports.open && (
-        <ExportPanel
-          exports={exports}
-          onClose={() => {
-            exports.show(false);
-            anchor.current?.querySelector<HTMLButtonElement>('.export-chevron')?.focus();
-          }}
-        />
-      )}
+      {open && <ExportPanel exports={exports} documentId={session.save.doc.id} onClose={close} />}
     </div>
   );
 }

@@ -15,7 +15,7 @@ function merge(jobs: ExportRecord[], previous: ExportRecord[]) {
 export function useExports(documentId?: string) {
   const [jobs, setJobs] = useState<ExportRecord[]>([]);
   const [open, setOpen] = useState(false);
-  const [unseen, setUnseen] = useState(false);
+  const [unseen, setUnseen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const opened = useRef(false);
   const preparing = useRef(false);
@@ -25,7 +25,7 @@ export function useExports(documentId?: string) {
   function show(next: boolean) {
     opened.current = next;
     setOpen(next);
-    if (next) setUnseen(false);
+    if (next) setUnseen([]);
   }
   useEffect(() => {
     if (!documentId) return;
@@ -97,15 +97,20 @@ export function useExports(documentId?: string) {
         if (result.status !== 'fulfilled' || result.value.status === active[index].status) return;
         const job = result.value;
         changed.push(job);
-        if (opened.current) return;
         const title = job.title ?? active[index].title ?? 'Document';
         if (job.status === 'done') {
-          setUnseen(true);
-          notify(`"${title}" is ready`, {
-            action: { label: 'Download', href: downloadUrl(job.id) },
+          if (!opened.current) setUnseen((ids) => [...ids, job.id]);
+          notify(`“${title}” is ready`, {
+            key: job.id,
+            action: {
+              label: 'Download',
+              href: downloadUrl(job.id),
+              onSelect: () => setUnseen((ids) => ids.filter((id) => id !== job.id)),
+            },
           });
         } else if (job.status === 'failed') {
-          notify(`Export failed for "${title}"`, {
+          notify(`Export failed for “${title}”`, {
+            key: job.id,
             tone: 'error',
             action: { label: 'Show exports', onSelect: () => show(true) },
           });
@@ -138,7 +143,7 @@ export function useExports(documentId?: string) {
       );
       attempt.current = 0;
       setJobs((previous) => merge([job], previous));
-      show(true);
+      notify('Creating PDF. You can keep writing.', { key: job.id, busy: true });
     } catch (error) {
       report(error);
     } finally {

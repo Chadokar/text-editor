@@ -242,6 +242,9 @@ test('paste image, annotate, crop, undo, reopen, move and export while typing', 
   await drag(page, '.image-overlay', [0.3, 0.3], [0.4, 0.4]);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.getByRole('button', { name: 'Export PDF', exact: true }).click();
+  await expect(page.getByText('Creating PDF. You can keep writing.')).toBeVisible();
+  const panel = page.getByRole('region', { name: 'PDF exports' });
+  await expect(panel).toHaveCount(0);
   const content = page.getByRole('textbox', { name: 'Document content', exact: true });
   await content.locator('p').first().click();
   await page.keyboard.press('Control+End');
@@ -256,7 +259,11 @@ test('paste image, annotate, crop, undo, reopen, move and export while typing', 
   await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Show exports', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Download', exact: true })).toBeVisible();
+  await expect(
+    panel.getByRole('link', { name: /^Download "Browser test document"/ }),
+  ).toBeVisible();
+  await content.locator('p').first().click();
+  await expect(panel).toHaveCount(0);
   const saved = (await (
     await page.request.get(`/api/documents/${doc.id}`)
   ).json()) as DocumentRecord;

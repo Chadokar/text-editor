@@ -2,8 +2,16 @@ import { useSyncExternalStore } from 'react';
 import { Icon } from '../icons';
 import { IconButton } from './Button';
 
-type Action = { label: string } & ({ onSelect: () => void } | { href: string });
-type Toast = { id: number; text: string; tone: 'info' | 'error'; action?: Action };
+type Action = { label: string; href?: string; onSelect?: () => void };
+type Options = {
+  tone?: 'info' | 'error';
+  action?: Action;
+  /** Shows a spinner for work that is still going on. */
+  busy?: boolean;
+  /** A later message with the same key takes this one's place. */
+  key?: string;
+};
+type Toast = Options & { id: number; text: string };
 
 let toasts: Toast[] = [],
   sequence = 0;
@@ -15,15 +23,15 @@ const publish = (next: Toast[]) => {
 const dismiss = (id: number) => publish(toasts.filter((toast) => toast.id !== id));
 
 /** Shows a brief message. Errors stay until dismissed or replaced by newer messages. */
-export function notify(text: string, options: { tone?: 'info' | 'error'; action?: Action } = {}) {
-  const toast: Toast = {
-    id: ++sequence,
-    text,
-    tone: options.tone ?? 'info',
-    action: options.action,
-  };
-  publish([...toasts.filter((item) => item.text !== text), toast].slice(-3));
-  if (toast.tone === 'info') setTimeout(() => dismiss(toast.id), toast.action ? 9000 : 5000);
+export function notify(text: string, options: Options = {}) {
+  const toast: Toast = { ...options, id: ++sequence, text };
+  publish(
+    [
+      ...toasts.filter((item) => item.text !== text && (!toast.key || item.key !== toast.key)),
+      toast,
+    ].slice(-3),
+  );
+  if (toast.tone !== 'error') setTimeout(() => dismiss(toast.id), toast.action ? 9000 : 5000);
 }
 
 export function Toasts() {
@@ -38,19 +46,26 @@ export function Toasts() {
     <div className="toasts" role="region" aria-label="Notifications" aria-live="polite">
       {items.map((toast) => (
         <div
-          className={`toast ${toast.tone}`}
+          className={`toast ${toast.tone ?? ''}`}
           key={toast.id}
           role={toast.tone === 'error' ? 'alert' : undefined}
         >
-          <Icon name={toast.tone === 'error' ? 'warning' : 'check'} size={17} />
+          {toast.busy ? (
+            <i className="spinner" />
+          ) : (
+            <Icon name={toast.tone === 'error' ? 'warning' : 'check'} size={17} />
+          )}
           <span>{toast.text}</span>
           {toast.action &&
-            ('href' in toast.action ? (
+            (toast.action.href ? (
               <a
                 className="text-button"
                 href={toast.action.href}
                 download
-                onClick={() => dismiss(toast.id)}
+                onClick={() => {
+                  dismiss(toast.id);
+                  toast.action?.onSelect?.();
+                }}
               >
                 {toast.action.label}
               </a>
@@ -60,7 +75,7 @@ export function Toasts() {
                 className="text-button"
                 onClick={() => {
                   dismiss(toast.id);
-                  (toast.action as { onSelect: () => void }).onSelect();
+                  toast.action?.onSelect?.();
                 }}
               >
                 {toast.action.label}

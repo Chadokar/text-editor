@@ -4,7 +4,7 @@ import { api, json, message } from '../api';
 import { RichEditor } from '../editor/editor';
 import { parseMarkdown } from '../editor/markdown';
 import { Icon } from '../icons';
-import { historyDay } from '../library/dates';
+import { clockTime, historyDay } from '../library/dates';
 import { imageSave, loadImages } from '../persistence';
 import { IconButton } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
@@ -16,8 +16,6 @@ import { compareVersion } from './compare';
 type Entry = Pick<VersionRecord, 'id' | 'label' | 'created_at'>;
 const dateTime = (value: string) =>
   new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const time = (value: string) =>
-  new Date(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 function versionIcon(label: string) {
   if (label === 'Automatic snapshot') return 'clock';
   if (label === 'Before restore') return 'history';
@@ -237,7 +235,7 @@ export function History({
                   <Icon name={versionIcon(version.label)} size={16} />
                   <span>
                     {version.label}
-                    <small>{time(version.created_at)}</small>
+                    <small>{clockTime(version.created_at)}</small>
                   </span>
                 </button>
               ))}
@@ -331,7 +329,7 @@ function Preview({
       <header className="preview-bar">
         <div>
           <strong>
-            Viewing {version.label} · {time(version.created_at)}
+            Viewing {version.label} · {clockTime(version.created_at)}
           </strong>
           <p className="muted">{details.summary}</p>
         </div>
