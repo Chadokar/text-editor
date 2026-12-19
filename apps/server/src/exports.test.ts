@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { assetIds, type Annotation, type DocumentRecord, type Edits } from '@editor/shared';
 import { buildApp } from './app';
 import type { Job } from './exports';
@@ -122,6 +122,36 @@ describe('PDF rendering and durable export queue', () => {
     expect(reports[2]).toEqual(reports[0]);
     expect(bytes[1].equals(bytes[0])).toBe(true);
     expect(bytes[2].equals(bytes[0])).toBe(true);
+  });
+  it('keeps a reused file when cleanup expires the export it came from', async () => {
+    delete process.env.EXPORT_CACHE;
+    const { id } = studio.documents.create('Reused', 'Same content');
+    const start = async () =>
+      (await studio.app.inject({ method: 'POST', url: `/api/documents/${id}/exports` })).json().id;
+    const first = await wait(await start());
+    studio.db
+      .prepare('UPDATE exports SET finished_at=? WHERE id=?')
+      .run(new Date(0).toISOString(), first.id);
+    const prepare = studio.db.prepare.bind(studio.db);
+    let cleanup: Promise<void> | undefined;
+    const spy = vi.spyOn(studio.db, 'prepare').mockImplementation((sql: string) => {
+      // Cleanup starts while the new export is still checking the file on disk.
+      if (sql.includes('content_hash=?')) queueMicrotask(() => (cleanup = studio.queue.cleanup()));
+      return prepare(sql);
+    });
+    try {
+      const second = await wait(await start());
+      await cleanup;
+      expect(second.file_path).toBe(first.file_path);
+      const download = await studio.app.inject({
+        method: 'GET',
+        url: `/api/exports/${second.id}/download`,
+      });
+      expect(download.statusCode).toBe(200);
+    } finally {
+      spy.mockRestore();
+      process.env.EXPORT_CACHE = '0';
+    }
   });
   it('reuses completed exports and retries the original frozen snapshot', async () => {
     process.env.EXPORT_CACHE = '1';
