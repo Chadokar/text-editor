@@ -46,6 +46,8 @@ export type ExportRecord = {
 export const emptyEdits = (): Edits => ({ version: 1, crop: null, annotations: [] });
 export const clamp = (n: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n));
 export const cropRect = (edits: Edits): Rect => edits.crop ?? { x: 0, y: 0, w: 1, h: 1 };
+export const blurSigma = (annotation: Pick<Annotation, 'strength'>, size: Size) =>
+  Math.min(1000, Math.max(0.3, (annotation.strength ?? 0.01) * size.width));
 export function pixels(rect: Rect, size: Size): Rect {
   return {
     x: rect.x * size.width,
@@ -184,7 +186,7 @@ export function renderEditsSvg(
       }
       if (options.baked || !options.imageHref) return '';
       const id = `blur-${escapeHtml(options.idPrefix ?? '')}-${a.id}`;
-      return `<defs><clipPath id="${id}-clip"><rect ${box}/></clipPath><filter id="${id}" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${num((a.strength ?? 0.01) * size.width)}"/></filter></defs><g data-annotation="${escapeHtml(a.id)}" clip-path="url(#${id}-clip)"><image href="${escapeHtml(options.imageHref)}" width="${size.width}" height="${size.height}" filter="url(#${id})"/></g>`;
+      return `<defs><clipPath id="${id}-clip"><rect ${box}/></clipPath><filter id="${id}" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${num(blurSigma(a, size))}"/></filter></defs><g data-annotation="${escapeHtml(a.id)}" clip-path="url(#${id}-clip)"><image href="${escapeHtml(options.imageHref)}" width="${size.width}" height="${size.height}" filter="url(#${id})"/></g>`;
     })
     .join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${[crop.x, crop.y, crop.w, crop.h].map(num).join(' ')}" width="${num(crop.w)}" height="${num(crop.h)}" role="img">${base}${shapes}</svg>`;

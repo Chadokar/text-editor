@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { emptyEdits, pixels, cropPixels, type Asset, type Edits } from '@editor/shared';
+import { emptyEdits, pixels, cropPixels, blurSigma, type Asset, type Edits } from '@editor/shared';
 import type { Store } from './db';
 import { config } from './config';
 import { HttpError } from './errors';
@@ -104,7 +104,7 @@ export class Assets {
             top = Math.max(0, Math.floor(r.y));
           const width = Math.max(1, Math.min(asset.width - left, Math.ceil(r.w))),
             height = Math.max(1, Math.min(asset.height - top, Math.ceil(r.h)));
-          const sigma = Math.min(1000, Math.max(0.3, (b.strength ?? 0.01) * asset.width));
+          const sigma = blurSigma(b, asset);
           const pad = Math.ceil(sigma * 3),
             x = Math.max(0, left - pad),
             y = Math.max(0, top - pad);

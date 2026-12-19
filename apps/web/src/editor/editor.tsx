@@ -335,23 +335,50 @@ export class RichEditor {
     const parent = this.view.state.selection.$from.parent;
     return parent.type.name === 'heading' ? `h${parent.attrs.level}` : parent.type.name;
   }
-  link(href: string, label: string) {
-    const { from, to, empty } = this.view.state.selection,
+  linkInfo() {
+    const { $from, empty } = this.view.state.selection;
+    let { from, to } = this.view.state.selection;
+    const mark = schema.marks.link.isInSet($from.marks());
+    if (empty && mark) {
+      const parent = $from.parent;
+      let left = Math.min($from.index(), parent.childCount - 1);
+      if (left >= 0 && !mark.isInSet(parent.child(left).marks)) left--;
+      if (left >= 0) {
+        let right = left;
+        while (left > 0 && mark.isInSet(parent.child(left - 1).marks)) left--;
+        while (right + 1 < parent.childCount && mark.isInSet(parent.child(right + 1).marks))
+          right++;
+        from = $from.start();
+        for (let i = 0; i < left; i++) from += parent.child(i).nodeSize;
+        to = from;
+        for (let i = left; i <= right; i++) to += parent.child(i).nodeSize;
+      }
+    }
+    return {
+      from,
+      to,
+      href: mark?.attrs.href ?? '',
+      text: this.view.state.doc.textBetween(from, to, ' '),
+    };
+  }
+  link(href: string, label: string): boolean {
+    const { from, to, text } = this.linkInfo(),
       tr = this.view.state.tr;
     if (!href) {
       this.view.dispatch(tr.removeMark(from, to, schema.marks.link));
       this.focus();
-      return;
+      return true;
     }
     if (!safeLink(href)) {
       this.options.onError('Use an https://, http://, mailto:, or relative link.');
-      return;
+      return false;
     }
     const mark = schema.marks.link.create({ href });
-    if (empty)
-      this.view.dispatch(tr.replaceSelectionWith(schema.text(label || href, [mark]), false));
+    if (from === to || label !== text)
+      this.view.dispatch(tr.replaceWith(from, to, schema.text(label || href, [mark])));
     else this.view.dispatch(tr.addMark(from, to, mark));
     this.focus();
+    return true;
   }
   table(action = 'insert') {
     const commands: Record<string, Command> = {

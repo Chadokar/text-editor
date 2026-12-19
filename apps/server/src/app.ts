@@ -174,6 +174,14 @@ export async function buildApp(
         revision(record(request.body).rev),
       ),
   );
+  app.get<{ Params: { id: string } }>('/api/documents/:id/exports', async (request) => {
+    documents.get(request.params.id);
+    return db
+      .prepare(
+        "SELECT id,document_id,status,error,attempts,created_at,json_extract(snapshot_json,'$.title') AS title FROM exports WHERE document_id=? ORDER BY rowid DESC LIMIT 20",
+      )
+      .all(request.params.id);
+  });
   app.post<{ Params: { id: string } }>('/api/documents/:id/exports', async (request, reply) => {
     const snapshot = documents.snapshot(request.params.id);
     const { id, document_id, status, error, attempts, created_at } = queue.enqueue(

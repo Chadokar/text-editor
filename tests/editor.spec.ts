@@ -74,7 +74,12 @@ test('ellipse, arrow, blur, text and cropped image versions stay editable after 
   await page.getByRole('button', { name: 'Edit image:', exact: false }).click();
   for (const [index, tool] of ['Ellipse', 'Arrow', 'Blur'].entries()) {
     await page.getByRole('button', { name: tool, exact: true }).click();
-    await drag(page, '.image-overlay', [0.12 + index * 0.2, 0.15], [0.25 + index * 0.2, 0.35]);
+    await drag(
+      page,
+      '.image-overlay',
+      [0.12 + index * 0.2, 0.15],
+      [0.25 + index * 0.2, tool === 'Arrow' ? 0.15 : 0.35],
+    );
   }
   await page.getByRole('button', { name: 'Text', exact: true }).click();
   const box = (await page.locator('.image-overlay').boundingBox())!;
@@ -230,6 +235,10 @@ test('paste image, annotate, crop, undo, reopen, move and export while typing', 
   await page.getByRole('link', { name: 'Download', exact: true }).click({ timeout: 60_000 });
   const download = await downloadEvent;
   expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Show exports', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Download', exact: true })).toBeVisible();
   const saved = (await (
     await page.request.get(`/api/documents/${doc.id}`)
   ).json()) as DocumentRecord;
@@ -237,6 +246,29 @@ test('paste image, annotate, crop, undo, reopen, move and export while typing', 
     asset = (await (await page.request.get(`/api/assets/${id}`)).json()) as Asset;
   expect(asset.edits.crop).not.toBeNull();
   expect(asset.edits.annotations).toHaveLength(1);
+});
+test('edits an existing link label and URL and removes its mark', async ({ page }) => {
+  await create(page, 'Read the [original guide](https://example.com/old) today.');
+  await page.locator('.document-content a').click();
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('textbox', { name: 'Display text', exact: true })).toHaveValue(
+    'original guide',
+  );
+  await page.getByRole('textbox', { name: 'Display text', exact: true }).fill('updated guide');
+  await page
+    .getByRole('textbox', { name: 'Link URL', exact: true })
+    .fill('https://example.com/new');
+  await page.getByRole('button', { name: 'Apply link', exact: true }).click();
+  await expect(page.locator('.document-content a')).toHaveText('updated guide');
+  await expect(page.locator('.document-content a')).toHaveAttribute(
+    'href',
+    'https://example.com/new',
+  );
+  await page.locator('.document-content a').click();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('button', { name: 'Remove link', exact: true }).click();
+  await expect(page.locator('.document-content a')).toHaveCount(0);
+  await expect(page.locator('.document-content')).toContainText('updated guide');
 });
 test('versions restore text and annotations while preserving a pre-restore version', async ({
   page,

@@ -129,9 +129,9 @@ export function App() {
   const openLink = () => {
     const rich = editor.current;
     if (!rich) return;
-    const { from, to, $from } = rich.view.state.selection;
-    setLinkText(rich.view.state.doc.textBetween(from, to, ' '));
-    setLinkUrl($from.marks().find((mark) => mark.type.name === 'link')?.attrs.href ?? '');
+    const { text, href } = rich.linkInfo();
+    setLinkText(text);
+    setLinkUrl(href);
     setLinkOpen(true);
   };
   const openDocument = async (id: string) => {
@@ -146,8 +146,17 @@ export function App() {
       const document = recovered.current
         ? { ...server, markdown: recovered.current.markdown, title: recovered.current.title }
         : server;
-      await loadImages(document.markdown);
+      const [, jobs] = await Promise.all([
+        loadImages(document.markdown),
+        api<ExportRecord[]>(`/api/documents/${id}/exports`).catch(() => []),
+      ]);
       await flush();
+      setExports((previous) =>
+        [
+          ...jobs,
+          ...previous.filter((job) => !jobs.some((current) => current.id === job.id)),
+        ].slice(0, 20),
+      );
       setTitle(document.title);
       setDoc(document);
       setMenu(undefined);
@@ -1273,8 +1282,7 @@ export function App() {
             aria-label="Edit link"
             onSubmit={(event) => {
               event.preventDefault();
-              editor.current?.link(linkUrl, linkText);
-              setLinkOpen(false);
+              if (editor.current?.link(linkUrl, linkText)) setLinkOpen(false);
             }}
           >
             <div className="panel-heading">

@@ -294,8 +294,16 @@ export function Screenshot({
   };
   const pointerUp = () => {
     if (!drag.current) return;
-    if (preview && (preview.crop || preview.annotations.every((a) => a.w > 0.001 && a.h > 0.001)))
-      commit(preview, drag.current.before);
+    const drawn = preview?.annotations.find((annotation) => annotation.id === drag.current?.id);
+    const valid =
+      drag.current.mode !== 'draw' ||
+      (tool === 'crop'
+        ? preview?.crop && preview.crop.w > 0.001 && preview.crop.h > 0.001
+        : drawn &&
+          (drawn.type === 'arrow'
+            ? Math.max(drawn.w, drawn.h) > 0.001
+            : drawn.w > 0.001 && drawn.h > 0.001));
+    if (preview && valid) commit(preview, drag.current.before);
     else setPreview(undefined);
     drag.current = undefined;
   };

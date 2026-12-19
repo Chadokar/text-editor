@@ -28,6 +28,7 @@ export function openDatabase(directory: string) {
       attempts INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT);
     CREATE INDEX IF NOT EXISTS exports_queue ON exports(status, created_at);
     CREATE INDEX IF NOT EXISTS exports_hash ON exports(content_hash, status);
+    CREATE INDEX IF NOT EXISTS exports_document ON exports(document_id, created_at DESC);
     INSERT OR IGNORE INTO migrations VALUES (1);`);
   return db;
 }
