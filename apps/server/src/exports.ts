@@ -94,19 +94,19 @@ export class ExportQueue {
   }
   private async run(job: Job) {
     await mkdir(join(this.assets.directory, 'exports'), { recursive: true });
-    const file = join(this.assets.directory, 'exports', `${job.content_hash}.pdf`);
+    const file = join(this.assets.directory, 'exports', `${job.id}.pdf`);
     const cached = this.db
-      .prepare("SELECT id FROM exports WHERE content_hash=? AND status='done' LIMIT 1")
-      .get(job.content_hash);
+      .prepare("SELECT file_path FROM exports WHERE content_hash=? AND status='done' LIMIT 1")
+      .get(job.content_hash) as { file_path: string } | undefined;
     if (
       process.env.EXPORT_CACHE !== '0' &&
       cached &&
-      (await access(file).then(
+      (await access(cached.file_path).then(
         () => true,
         () => false,
       ))
     ) {
-      this.done(job.id, file);
+      this.done(job.id, cached.file_path);
       return;
     }
     const browser = await this.getBrowser(),
