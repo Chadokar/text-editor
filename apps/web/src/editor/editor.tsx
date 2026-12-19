@@ -67,13 +67,15 @@ const uploadPlugin = new Plugin<DecorationSet>({
 function rules() {
   const mark = (pattern: RegExp, name: string) =>
     new InputRule(pattern, (state, match, start, end) => {
-      const content = match[1],
-        offset = match[0].indexOf(content);
-      const tr = state.tr
-        .delete(end - (match[0].length - offset - content.length), end)
-        .delete(start, start + offset);
-      return tr
-        .addMark(start, start + content.length, schema.marks[name].create())
+      return state.tr
+        .replaceWith(
+          start,
+          end,
+          schema.text(
+            match[1],
+            schema.marks[name].create().addToSet(state.selection.$from.marks()),
+          ),
+        )
         .removeStoredMark(schema.marks[name]);
     });
   return inputRules({
@@ -133,6 +135,7 @@ class ImageNode implements NodeView {
         readOnly={this.owner.options.readOnly}
         versionEdits={this.owner.options.versionEdits?.[this.node.attrs.assetId]}
         onChange={() => this.owner.options.onImageChange?.()}
+        onExit={() => this.view.focus()}
         onDelete={() => {
           const pos = this.position();
           if (pos !== undefined)
@@ -201,13 +204,34 @@ export class RichEditor {
       'Mod-y': redo,
       'Mod-Enter': exitCode,
       Backspace: undoInputRule,
-      Enter: splitListItem(schema.nodes.list_item),
+      Enter: chainCommands((state, dispatch) => {
+        const { $from, empty } = state.selection;
+        const match =
+          empty &&
+          $from.parent.type === schema.nodes.paragraph &&
+          $from.parent.textContent.match(/^```([\w+-]*)$/);
+        if (!match) return false;
+        if (dispatch)
+          dispatch(
+            state.tr
+              .delete($from.start(), $from.end())
+              .setBlockType($from.before(), $from.before(), schema.nodes.code_block, {
+                params: match[1],
+              }),
+          );
+        return true;
+      }, splitListItem(schema.nodes.list_item)),
       Tab: chainCommands(goToNextCell(1), sinkListItem(schema.nodes.list_item)),
       'Shift-Tab': chainCommands(goToNextCell(-1), liftListItem(schema.nodes.list_item)),
     };
+    let initial = parseMarkdown(options.markdown);
+    if (!options.readOnly && initial.lastChild && !initial.lastChild.isTextblock)
+      initial = initial.copy(
+        initial.content.append(Fragment.from(schema.nodes.paragraph.create())),
+      );
     this.view = new EditorView(element, {
       state: EditorState.create({
-        doc: parseMarkdown(options.markdown),
+        doc: initial,
         plugins: [
           uploadPlugin,
           rules(),
@@ -217,6 +241,17 @@ export class RichEditor {
           dropCursor(),
           gapCursor(),
           tableEditing(),
+          new Plugin({
+            appendTransaction: (transactions, _old, state) =>
+              !options.readOnly &&
+              transactions.some((tr) => tr.docChanged) &&
+              state.doc.lastChild &&
+              !state.doc.lastChild.isTextblock
+                ? state.tr
+                    .insert(state.doc.content.size, schema.nodes.paragraph.create())
+                    .setMeta('addToHistory', false)
+                : null,
+          }),
         ],
       }),
       editable: () => !options.readOnly,

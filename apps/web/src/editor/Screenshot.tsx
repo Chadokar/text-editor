@@ -54,6 +54,7 @@ export function Screenshot({
   onDelete,
   onClone,
   onChange,
+  onExit,
 }: {
   assetId: string;
   alt: string;
@@ -62,6 +63,7 @@ export function Screenshot({
   onDelete: () => void;
   onClone: (asset: Asset) => void;
   onChange: () => void;
+  onExit: () => void;
 }) {
   const [controller, setController] = useState<ImageSave | undefined>(() => imageSave(assetId));
   const [, refresh] = useState(0);
@@ -120,6 +122,7 @@ export function Screenshot({
     setSelected(undefined);
     setPreview(undefined);
     void controller?.flush().catch((e) => setError(message(e)));
+    onExit();
   };
   useEffect(() => {
     if (!editing) return;
@@ -543,7 +546,42 @@ export function Screenshot({
                 top: `${((textAnnotation.y - crop.y) / crop.h) * 100}%`,
                 color: textAnnotation.color,
               }}
-              onChange={(event) => setTextEdit({ ...textEdit, value: event.target.value })}
+              onChange={(event) => {
+                const value = event.target.value;
+                setTextEdit({ ...textEdit, value });
+                controller.change({
+                  ...asset.edits,
+                  annotations: asset.edits.annotations.map((annotation) =>
+                    annotation.id === textEdit.id
+                      ? {
+                          ...annotation,
+                          lines: value.split('\n'),
+                          w: Math.max(
+                            0.01,
+                            Math.min(
+                              1 - annotation.x,
+                              Math.max(...value.split('\n').map((line) => line.length), 1) *
+                                (annotation.fontSize ?? 0.025) *
+                                0.6,
+                            ),
+                          ),
+                          h: Math.max(
+                            0.01,
+                            Math.min(
+                              1 - annotation.y,
+                              ((value.split('\n').length *
+                                (annotation.fontSize ?? 0.025) *
+                                asset.width) /
+                                asset.height) *
+                                1.2,
+                            ),
+                          ),
+                        }
+                      : annotation,
+                  ),
+                });
+                onChange();
+              }}
               onBlur={finishText}
               onKeyDown={(event) => {
                 event.stopPropagation();
