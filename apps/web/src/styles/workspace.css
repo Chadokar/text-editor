@@ -45,19 +45,35 @@
 .topbar-actions {
   flex: none;
 }
+/* The hidden copy of the title sizes the field in every browser. */
 .topbar-title {
-  field-sizing: content;
-  min-width: 0;
+  display: inline-grid;
+  min-width: 10ch;
   max-width: calc(100% - var(--control) - 20ch);
-  padding: var(--space-1) var(--space-2);
+  font-weight: var(--weight-semibold);
+}
+.topbar-title::after {
+  content: attr(data-value) ' ';
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
+}
+.topbar-title::after,
+.topbar-title input {
+  min-width: 0;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+}
+.topbar-title input {
+  width: 100%;
   height: var(--control);
   background: transparent;
-  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  font-weight: var(--weight-semibold);
+  font-weight: inherit;
   text-overflow: ellipsis;
 }
-.topbar-title:is(:hover, :focus) {
+.topbar-title input:is(:hover, :focus) {
   border-color: var(--line-strong);
   background: var(--paper);
 }
@@ -262,6 +278,9 @@
   }
   .topbar-title {
     max-width: calc(100% - var(--control) - 4ch);
+  }
+  .topbar-title::after,
+  .topbar-title input {
     padding-inline: var(--space-1);
   }
   .save-status {

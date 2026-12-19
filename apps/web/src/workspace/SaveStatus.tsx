@@ -19,26 +19,27 @@ const retry = (session: DocumentSession) => {
 export function TitleInput({ session }: { session: DocumentSession }) {
   const title = useSyncExternalStore(session.subscribe, () => session.save.title);
   return (
-    <input
-      className="topbar-title"
-      aria-label="Document title"
-      maxLength={200}
-      title="Follows the first heading until you rename it"
-      value={title}
-      size={Math.max(10, title.length + 1)}
-      placeholder="Untitled document"
-      onChange={(event) => session.rename(event.target.value)}
-      onBlur={() => {
-        if (!session.save.title.trim()) session.rename('Untitled document');
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          session.editor.focus();
-        }
-      }}
-    />
+    <span className="topbar-title" data-value={title || 'Untitled document'}>
+      <input
+        aria-label="Document title"
+        maxLength={200}
+        title="Follows the first heading until you rename it"
+        value={title}
+        size={1}
+        placeholder="Untitled document"
+        onChange={(event) => session.rename(event.target.value)}
+        onBlur={() => {
+          if (!session.save.title.trim()) session.rename('Untitled document');
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            session.editor.focus();
+          }
+        }}
+      />
+    </span>
   );
 }
 export function SaveStatus({ session }: { session: DocumentSession }) {

@@ -143,8 +143,7 @@ export function ImportDialog({
           <div className="import-drop">
             <Icon name="upload" size={24} />
             <p>
-              Select the .md file together with its images, or the whole folder. Your files aren't
-              changed.
+              Drop a .md file with its images here, or a whole folder. Your files aren't changed.
             </p>
             <div className="import-choices">
               <button
