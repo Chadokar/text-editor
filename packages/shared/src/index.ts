@@ -74,7 +74,9 @@ export function assetIds(markdown: string): string[] {
   return [...new Set([...markdown.matchAll(/\/assets\/([a-zA-Z0-9_-]+)/g)].map((m) => m[1]))];
 }
 export function safeLink(url: string): boolean {
-  return /^(https?:\/\/|mailto:|#|\/(?!\/))[^\s<>]*$/i.test(url);
+  if (!url || /[\s<>\\\p{Cc}]/u.test(url) || url.startsWith('//')) return false;
+  const scheme = url.match(/^([a-z][a-z\d+.-]*):/i);
+  return !scheme || ['http', 'https', 'mailto'].includes(scheme[1].toLowerCase());
 }
 const finite = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
@@ -131,7 +133,7 @@ export function validateEdits(v: unknown): v is Edits {
 export function renderEditsSvg(
   edits: Edits,
   size: Size,
-  options: { imageHref?: string; baked?: boolean; full?: boolean } = {},
+  options: { imageHref?: string; baked?: boolean; full?: boolean; idPrefix?: string } = {},
 ): string {
   const crop = pixels(options.full ? { x: 0, y: 0, w: 1, h: 1 } : cropRect(edits), size);
   const num = (n: number) => Number(n.toFixed(5));
@@ -139,7 +141,12 @@ export function renderEditsSvg(
     ? `<image href="${escapeHtml(options.imageHref)}" x="${options.baked ? crop.x : 0}" y="${options.baked ? crop.y : 0}" width="${options.baked ? crop.w : size.width}" height="${options.baked ? crop.h : size.height}" preserveAspectRatio="none"/>`
     : '';
   const shapes = [...edits.annotations]
-    .sort((a, b) => a.z - b.z || a.id.localeCompare(b.id))
+    .sort(
+      (a, b) =>
+        Number(b.type === 'blur') - Number(a.type === 'blur') ||
+        a.z - b.z ||
+        a.id.localeCompare(b.id),
+    )
     .map((a) => {
       const r = pixels(a, size),
         sw = a.strokeWidth * size.width;
@@ -162,7 +169,7 @@ export function renderEditsSvg(
         return `<text x="${num(r.x)}" y="${num(r.y)}" fill="${a.color}" opacity="${a.opacity}" font-family="Studio,Arial,sans-serif" font-size="${num(font)}" dominant-baseline="hanging" xml:space="preserve">${(a.lines ?? []).map((line, i) => `<tspan x="${num(r.x)}" dy="${i ? num(font * 1.2) : 0}">${escapeHtml(line)}</tspan>`).join('')}</text>`;
       }
       if (options.baked || !options.imageHref) return '';
-      const id = `blur-${a.id}`;
+      const id = `blur-${escapeHtml(options.idPrefix ?? '')}-${a.id}`;
       return `<defs><clipPath id="${id}-clip"><rect ${box}/></clipPath><filter id="${id}" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${num((a.strength ?? 0.01) * size.width)}"/></filter></defs><g clip-path="url(#${id}-clip)"><image href="${escapeHtml(options.imageHref)}" width="${size.width}" height="${size.height}" filter="url(#${id})"/></g>`;
     })
     .join('');

@@ -1,0 +1,108 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DocumentSave, ImageSave, readDraft } from './persistence';
+import { emptyEdits, type DocumentRecord } from '@editor/shared';
+
+const doc: DocumentRecord = {
+  id: 'a',
+  title: 'A document',
+  markdown: '',
+  rev: 0,
+  created_at: '',
+  updated_at: '',
+};
+describe('serialized autosave and recovery', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    const values = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  it('serializes requests and retains typing that arrives during a save', async () => {
+    let markdown = 'First';
+    let resolveFirst!: (response: Response) => void;
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(Response.json({ ...doc, rev: 2 }));
+    vi.stubGlobal('fetch', fetch);
+    const save = new DocumentSave(
+      doc,
+      () => markdown,
+      () => {},
+    );
+    save.changed();
+    const first = save.flush();
+    markdown = 'First plus later typing';
+    save.changed();
+    const second = save.flush(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(readDraft(doc)?.markdown).toBe(markdown);
+    resolveFirst(Response.json({ ...doc, rev: 1 }));
+    await Promise.all([first, second]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ title: doc.title, markdown, rev: 1 });
+    expect(save.rev).toBe(2);
+    expect(readDraft(doc)).toBeUndefined();
+    save.destroy();
+  });
+  it('keeps a local recovery copy on network failure and does not overwrite a conflict', async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce(
+        Response.json({ error: 'Another tab changed this document.' }, { status: 409 }),
+      );
+    vi.stubGlobal('fetch', fetch);
+    const save = new DocumentSave(
+      doc,
+      () => 'My unsaved text',
+      () => {},
+    );
+    save.changed();
+    await expect(save.flush()).rejects.toThrow('Offline');
+    expect(save.status).toBe('Save failed');
+    expect(readDraft(doc)?.markdown).toBe('My unsaved text');
+    await expect(save.flush()).rejects.toThrow('Another tab');
+    expect(save.status).toBe('Conflict');
+    await expect(save.flush()).rejects.toThrow('Another tab');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    save.destroy();
+  });
+  it('recovers valid image edits and rejects malformed recovery data', () => {
+    const asset = {
+      id: 'image',
+      width: 100,
+      height: 100,
+      mime: 'image/png',
+      edits: emptyEdits(),
+      edits_rev: 2,
+    };
+    localStorage.setItem(
+      'studio-image-image',
+      JSON.stringify({
+        edits: { version: 1, crop: { x: 0, y: 0, w: 0.5, h: 0.5 }, annotations: [] },
+        edits_rev: 1,
+      }),
+    );
+    const recovered = new ImageSave(asset);
+    expect(recovered.status).toBe('Conflict');
+    expect(recovered.asset.edits.crop?.w).toBe(0.5);
+    localStorage.setItem(
+      'studio-image-image',
+      JSON.stringify({ edits: { annotations: '<invalid>' }, edits_rev: 2 }),
+    );
+    expect(new ImageSave(asset).asset.edits).toEqual(emptyEdits());
+  });
+});

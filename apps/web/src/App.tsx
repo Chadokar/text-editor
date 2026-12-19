@@ -90,6 +90,13 @@ export function App() {
     imageTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const switchPending = useRef(false),
     generation = useRef(0);
+  const lastEdit = useRef(0),
+    editSequence = useRef(0);
+  const markEdited = () => {
+    versionDirty.current = true;
+    lastEdit.current = Date.now();
+    editSequence.current++;
+  };
   const reloadList = async () => {
     const list = await api<LibraryDocument[]>('/api/documents');
     setDocuments(list);
@@ -174,12 +181,12 @@ export function App() {
       markdown: doc.markdown,
       onChange: () => {
         save.current?.changed();
-        versionDirty.current = true;
+        markEdited();
         updateStats();
       },
       onSelection: () => setSelection((n) => n + 1),
       onImageChange: () => {
-        versionDirty.current = true;
+        markEdited();
         setStatus('Saving');
         clearTimeout(imageTimer.current);
         imageTimer.current = setTimeout(() => {
@@ -257,16 +264,17 @@ export function App() {
   }, []);
   useEffect(() => {
     const timer = setInterval(() => {
-      if (!doc || !versionDirty.current) return;
+      if (!doc || !versionDirty.current || Date.now() - lastEdit.current < 60_000) return;
+      const sequence = editSequence.current;
       void flush()
         .then(() =>
           api(`/api/documents/${doc.id}/versions`, json('POST', { label: 'Automatic snapshot' })),
         )
         .then(() => {
-          versionDirty.current = false;
+          if (editSequence.current === sequence) versionDirty.current = false;
         })
         .catch(() => {});
-    }, 60_000);
+    }, 10_000);
     return () => clearInterval(timer);
   }, [doc]);
   useEffect(() => {
@@ -288,15 +296,35 @@ export function App() {
   }, [exports]);
   useEffect(() => {
     if (!dialog && !linkOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setDialog(null);
         setLinkOpen(false);
         editor.current?.focus();
       }
+      if (event.key === 'Tab') {
+        const focusable = [
+          ...document.querySelectorAll<HTMLElement>(
+            '[role="dialog"] button, [role="dialog"] input, [role="dialog"] select, [role="dialog"] textarea',
+          ),
+        ].filter((element) => !element.hasAttribute('disabled'));
+        const first = focusable[0],
+          last = focusable.at(-1);
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
     };
     document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('keydown', key);
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
   }, [dialog, linkOpen]);
   const create = async () => {
     try {

@@ -34,7 +34,6 @@ const tools: { id: Tool; label: string }[] = [
   { id: 'blur', label: 'Blur' },
   { id: 'crop', label: 'Crop' },
 ];
-const colors = ['#eb4774', '#7057d9', '#248b68', '#f1a62b', '#252333', '#ffffff'];
 const same = (a: Edits, b: Edits) => JSON.stringify(a) === JSON.stringify(b);
 const inside = (point: Point, r: Rect) =>
   point.x >= r.x && point.y >= r.y && point.x <= r.x + r.w && point.y <= r.y + r.h;
@@ -71,11 +70,16 @@ export function Screenshot({
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
   const [tool, setTool] = useState<Tool>('select');
-  const [color, setColor] = useState(colors[0]);
+  const [color, setColor] = useState(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--annotation').trim(),
+  );
   const [stroke, setStroke] = useState(0.003);
   const [selected, setSelected] = useState<string>();
   const [preview, setPreview] = useState<Edits>();
   const [zoom, setZoom] = useState(100);
+  const [visible, setVisible] = useState(readOnly);
+  const [imageError, setImageError] = useState(false),
+    [imageAttempt, setImageAttempt] = useState(0);
   const [textEdit, setTextEdit] = useState<{ id: string; value: string; before: Edits }>();
   const [undo, setUndo] = useState<Edits[]>([]),
     [redo, setRedo] = useState<Edits[]>([]);
@@ -104,6 +108,20 @@ export function Screenshot({
   }, [assetId]);
   useEffect(() => controller?.subscribe(() => refresh((n) => n + 1)), [controller]);
   const asset = controller?.asset;
+  useEffect(() => {
+    if (!host.current || visible) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '600px' },
+    );
+    observer.observe(host.current);
+    return () => observer.disconnect();
+  }, [asset?.id, visible]);
   const edits = preview ?? versionEdits ?? asset?.edits;
   const commit = (next: Edits, before = asset?.edits) => {
     if (!controller || !before || same(next, before)) {
@@ -243,7 +261,17 @@ export function Screenshot({
     if (tool === 'select') {
       setPreview({
         ...before,
-        annotations: before.annotations.map((a) => (a.id === current.id ? { ...a, ...r } : a)),
+        annotations: before.annotations.map((a) =>
+          a.id === current.id
+            ? {
+                ...a,
+                ...r,
+                ...(a.type === 'text' && current.mode === 'resize'
+                  ? { fontSize: clamp(((a.fontSize ?? 0.025) * r.w) / current.rect.w, 0.001, 0.2) }
+                  : {}),
+              }
+            : a,
+        ),
       });
       return;
     }
@@ -459,6 +487,7 @@ export function Screenshot({
         >
           <div
             className="screenshot-render"
+            onErrorCapture={() => setImageError(true)}
             role={!editing && !readOnly ? 'button' : 'img'}
             tabIndex={!editing && !readOnly ? 0 : undefined}
             aria-label={
@@ -479,9 +508,30 @@ export function Screenshot({
               }
             }}
             dangerouslySetInnerHTML={{
-              __html: renderEditsSvg(edits, asset, { imageHref: `/assets/${assetId}`, full }),
+              __html: visible
+                ? renderEditsSvg(edits, asset, {
+                    imageHref: `/assets/${assetId}?preview=${imageAttempt}`,
+                    full,
+                    idPrefix: `${assetId}-${readOnly ? 'version' : 'live'}`,
+                  })
+                : '',
             }}
           />
+          {imageError && (
+            <div className="image-load-error" role="alert">
+              <Icon name="image" size={24} />
+              <span>This image could not be loaded.</span>
+              <button
+                className="button small"
+                onClick={() => {
+                  setImageError(false);
+                  setImageAttempt((value) => value + 1);
+                }}
+              >
+                Retry image
+              </button>
+            </div>
+          )}
           {editing && (
             <svg
               className="image-overlay"

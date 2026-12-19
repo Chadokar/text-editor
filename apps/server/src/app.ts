@@ -174,9 +174,13 @@ export async function buildApp(
         revision(record(request.body).rev),
       ),
   );
-  app.post<{ Params: { id: string } }>('/api/documents/:id/exports', async (request, reply) =>
-    reply.code(202).send(queue.enqueue(request.params.id, documents.snapshot(request.params.id))),
-  );
+  app.post<{ Params: { id: string } }>('/api/documents/:id/exports', async (request, reply) => {
+    const { id, document_id, status, error, attempts, created_at } = queue.enqueue(
+      request.params.id,
+      documents.snapshot(request.params.id),
+    );
+    return reply.code(202).send({ id, document_id, status, error, attempts, created_at });
+  });
   app.get<{ Params: { id: string } }>('/api/exports/:id', async (request) => {
     const { id, document_id, status, error, attempts, created_at } = findJob(request.params.id);
     return { id, document_id, status, error, attempts, created_at };
@@ -243,11 +247,20 @@ export async function buildApp(
       return reply.type('text/html').send(await readFile(join(base, 'index.html')));
     }
   });
+  let retentionTimer: ReturnType<typeof setInterval> | undefined;
   app.addHook('onListen', async () => {
     await queue.cleanup();
     queue.wake();
+    retentionTimer = setInterval(
+      () => {
+        void queue.cleanup().catch((error) => app.log.error(error));
+      },
+      Math.min(config.retention, 3600_000),
+    );
+    retentionTimer.unref();
   });
   app.addHook('onClose', async () => {
+    clearInterval(retentionTimer);
     await queue.close();
     db.close();
   });

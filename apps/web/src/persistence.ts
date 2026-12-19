@@ -1,4 +1,10 @@
-import { type Asset, type DocumentRecord, type Edits, assetIds } from '@editor/shared';
+import {
+  type Asset,
+  type DocumentRecord,
+  type Edits,
+  assetIds,
+  validateEdits,
+} from '@editor/shared';
 import { api, ApiError, json, message } from './api';
 
 export type SaveStatus = 'Saved' | 'Saving' | 'Save failed' | 'Conflict';
@@ -55,6 +61,8 @@ export class DocumentSave {
   }
   async flush(keepalive = false): Promise<void> {
     clearTimeout(this.timer);
+    if (keepalive && this.generation !== this.savedGeneration)
+      storeDraft(this.doc.id, { markdown: this.markdown(), title: this.title, rev: this.rev });
     if (this.pending) {
       await this.pending;
       if (this.generation !== this.savedGeneration) return this.flush(keepalive);
@@ -77,7 +85,8 @@ export class DocumentSave {
         if (this.generation === generation) {
           this.status = 'Saved';
           storeDraft(this.doc.id, null);
-        }
+        } else
+          storeDraft(this.doc.id, { markdown: this.markdown(), title: this.title, rev: this.rev });
         this.error = '';
         this.notify();
       })
@@ -119,11 +128,11 @@ export class ImageSave {
   constructor(public asset: Asset) {
     try {
       const draft = JSON.parse(localStorage.getItem(`studio-image-${asset.id}`) ?? 'null');
-      if (draft?.edits && draft.edits_rev === asset.edits_rev) {
+      if (validateEdits(draft?.edits) && draft.edits_rev === asset.edits_rev) {
         this.asset = { ...asset, edits: draft.edits };
         this.generation++;
         this.status = 'Saving';
-      } else if (draft?.edits) {
+      } else if (validateEdits(draft?.edits)) {
         this.asset = { ...asset, edits: draft.edits };
         this.generation++;
         this.status = 'Conflict';
@@ -183,6 +192,15 @@ export class ImageSave {
             localStorage.removeItem(`studio-image-${this.asset.id}`);
           } catch {
             /* No recovery entry needs to be removed. */
+          }
+        } else {
+          try {
+            localStorage.setItem(
+              `studio-image-${this.asset.id}`,
+              JSON.stringify({ edits: this.asset.edits, edits_rev: this.asset.edits_rev }),
+            );
+          } catch {
+            /* A full browser store does not block server saves. */
           }
         }
         this.error = '';

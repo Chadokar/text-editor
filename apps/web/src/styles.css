@@ -919,6 +919,8 @@ textarea {
   outline: none;
 }
 .image-viewport {
+  max-height: var(--image-viewport-height);
+  overflow: auto;
   position: relative;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
@@ -928,6 +930,18 @@ textarea {
   position: relative;
   margin: auto;
   min-width: 0;
+}
+.image-load-error {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-xs);
 }
 .screenshot-render {
   position: absolute;

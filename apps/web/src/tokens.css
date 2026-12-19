@@ -5,6 +5,12 @@
   font-weight: 100 900;
 }
 :root {
+  --print-text: 11px;
+  --print-small: 10px;
+  --print-heading-1: 28px;
+  --print-heading-2: 21px;
+  --print-leading: 1.65;
+  --print-code-leading: 1.5;
   --sidebar-bg: #fcfbfe;
   --hover: #f3f1f8;
   --brand-deep: #332260;
