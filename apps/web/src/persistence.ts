@@ -19,6 +19,30 @@ function store(key: string, value: object | null) {
   }
 }
 export const clearDraft = (id: string) => store(draftKey(id), null);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const sameText = (a: Omit<Draft, 'rev'>, b: Omit<Draft, 'rev'>) =>
+  a.markdown === b.markdown && a.title === b.title;
+
+/**
+ * Saves a draft. A rejected revision is not a conflict when the server already holds this exact
+ * content, which happens if an earlier response was lost to a reload or a dropped connection.
+ */
+async function put<T>(
+  url: string,
+  saved: string,
+  draft: object,
+  keepalive: boolean,
+  isSame: (current: T) => boolean,
+) {
+  try {
+    return await api<T>(url, { ...json('PUT', draft), keepalive });
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 409) throw error;
+    const current = await api<T>(saved);
+    if (isSame(current)) return current;
+    throw error;
+  }
+}
 export function readDraft(doc: DocumentRecord): Draft | undefined {
   try {
     const draft = JSON.parse(localStorage.getItem(draftKey(doc.id)) ?? 'null');
@@ -26,8 +50,10 @@ export function readDraft(doc: DocumentRecord): Draft | undefined {
       typeof draft?.markdown === 'string' &&
       typeof draft.title === 'string' &&
       Number.isSafeInteger(draft.rev)
-    )
-      return draft;
+    ) {
+      if (!sameText(draft, doc)) return draft;
+      clearDraft(doc.id);
+    }
   } catch {
     /* Invalid recovery entries are ignored. */
   }
@@ -147,10 +173,10 @@ export class DocumentSave extends Saver<Draft> {
     return { markdown: this.markdown(), title: this.title, rev: this.recoveryRev ?? this.rev };
   }
   protected async persist(draft: Draft, keepalive: boolean) {
-    const saved = await api<DocumentRecord>(`/api/documents/${this.doc.id}`, {
-      ...json('PUT', draft),
-      keepalive,
-    });
+    const url = `/api/documents/${this.doc.id}`;
+    const saved = await put<DocumentRecord>(url, url, draft, keepalive, (current) =>
+      sameText(current, draft),
+    );
     this.rev = saved.rev;
     this.updatedAt = saved.updated_at;
   }
@@ -181,7 +207,8 @@ export class ImageSave extends Saver<ImageDraft> {
     super();
     try {
       const draft = JSON.parse(localStorage.getItem(this.key) ?? 'null');
-      if (validateEdits(draft?.edits)) {
+      if (validateEdits(draft?.edits) && same(draft.edits, asset.edits)) store(this.key, null);
+      else if (validateEdits(draft?.edits)) {
         if (Number.isSafeInteger(draft.edits_rev) && draft.edits_rev !== asset.edits_rev)
           this.recoveryRev = draft.edits_rev;
         this.asset = { ...asset, edits: draft.edits };
@@ -202,10 +229,10 @@ export class ImageSave extends Saver<ImageDraft> {
     return { edits: this.asset.edits, edits_rev: this.recoveryRev ?? this.asset.edits_rev };
   }
   protected async persist(draft: ImageDraft, keepalive: boolean) {
-    const saved = await api<Asset>(`/api/assets/${this.asset.id}/edits`, {
-      ...json('PUT', draft),
-      keepalive,
-    });
+    const url = `/api/assets/${this.asset.id}`;
+    const saved = await put<Asset>(`${url}/edits`, url, draft, keepalive, (current) =>
+      same(current.edits, draft.edits),
+    );
     this.asset = { ...this.asset, edits_rev: saved.edits_rev };
   }
   protected notify() {

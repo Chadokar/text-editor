@@ -63,7 +63,8 @@ describe('serialized autosave and recovery', () => {
       .mockRejectedValueOnce(new Error('Offline'))
       .mockResolvedValueOnce(
         Response.json({ error: 'Another tab changed this document.' }, { status: 409 }),
-      );
+      )
+      .mockResolvedValueOnce(Response.json({ ...doc, markdown: 'Their text', rev: 1 }));
     vi.stubGlobal('fetch', fetch);
     const save = new DocumentSave(
       doc,
@@ -77,7 +78,12 @@ describe('serialized autosave and recovery', () => {
     await expect(save.flush()).rejects.toThrow('Another tab');
     expect(save.status).toBe('Conflict');
     await expect(save.flush()).rejects.toThrow('Another tab');
-    expect(fetch).toHaveBeenCalledTimes(2);
+    // The rejected save is followed only by a read of the other version, never another write.
+    expect(fetch.mock.calls.map(([, options]) => options.method ?? 'GET')).toEqual([
+      'PUT',
+      'PUT',
+      'GET',
+    ]);
     save.destroy();
   });
   it('recovers valid image edits and rejects malformed recovery data', () => {
@@ -181,5 +187,28 @@ describe('serialized autosave and recovery', () => {
     expect(save.asset.edits).toEqual(edits);
     expect(localStorage.getItem('studio-image-image')).toBeNull();
     save.destroy();
+  });
+  it('does not report a conflict when its own lost save already reached the server', async () => {
+    const stored = { ...doc, markdown: 'My text', rev: 1 };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ error: 'Changed.' }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json(stored));
+    vi.stubGlobal('fetch', fetch);
+    const save = new DocumentSave(
+      doc,
+      () => 'My text',
+      () => {},
+    );
+    save.changed();
+    await save.flush();
+    expect(save.status).toBe('Saved');
+    expect(save.rev).toBe(1);
+    save.destroy();
+
+    const key = 'studio-document-a';
+    localStorage.setItem(key, JSON.stringify({ markdown: 'My text', title: doc.title, rev: 0 }));
+    expect(readDraft(stored)).toBeUndefined();
+    expect(localStorage.getItem(key)).toBeNull();
   });
 });
