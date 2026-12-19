@@ -1,4 +1,4 @@
-import { Plugin, PluginKey } from 'prosemirror-state';
+import { Plugin, PluginKey, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import type { Asset } from '@editor/shared';
 import { api, ApiError, message } from '../api';
@@ -7,7 +7,12 @@ import { schema } from './markdown';
 
 const key = new PluginKey<DecorationSet>('uploads');
 type Widget = { id: string; element: HTMLElement };
-type WidgetAction = { add?: (Widget & { pos: number })[]; remove?: string[] };
+type Range = { from: number; to: number };
+type WidgetAction = {
+  add?: (Widget & { pos: number })[];
+  replace?: Range & { id: string };
+  remove?: string[];
+};
 export const uploadPlugin = new Plugin<DecorationSet>({
   key,
   state: {
@@ -26,6 +31,10 @@ export const uploadPlugin = new Plugin<DecorationSet>({
             Decoration.widget(pos, element, { id, side: 1, stopEvent: () => true }),
           ),
         );
+      if (action?.replace) {
+        const { id, from, to } = action.replace;
+        mapped = mapped.add(tr.doc, [Decoration.inline(from, to, {}, { id })]);
+      }
       return mapped;
     },
   },
@@ -40,10 +49,24 @@ export function addWidgets(view: EditorView, pos: number, elements: HTMLElement[
   );
   return widgets;
 }
-export const widgetPosition = (view: EditorView, id: string) =>
-  key.getState(view.state)?.find(undefined, undefined, (spec) => spec.id === id)[0]?.from;
-export const removeWidget = (view: EditorView, id: string) =>
-  view.state.tr.setMeta(key, { remove: [id] } satisfies WidgetAction);
+const tracked = (view: EditorView, id: string): Range | undefined =>
+  key.getState(view.state)?.find(undefined, undefined, (spec) => spec.id === id)[0];
+export const widgetPosition = (view: EditorView, id: string) => tracked(view, id)?.from;
+/** Follows a selection through later edits until pasted content is ready to replace it. */
+export function trackReplacement(view: EditorView, { from, to }: Range) {
+  const id = crypto.randomUUID();
+  view.dispatch(view.state.tr.setMeta(key, { replace: { id, from, to } } satisfies WidgetAction));
+  return id;
+}
+/** Deletes a tracked selection, if any of it is left. */
+export function deleteTracked(view: EditorView, tr: Transaction, id?: string) {
+  const range = id && tracked(view, id);
+  if (range) tr.delete(range.from, range.to);
+}
+export const removeWidget = (view: EditorView, ...ids: (string | undefined)[]) =>
+  view.state.tr.setMeta(key, {
+    remove: ids.filter((id) => id !== undefined),
+  } satisfies WidgetAction);
 
 let config: Promise<{ uploadLimit: number }> | undefined;
 const uploadLimit = () =>
@@ -70,6 +93,7 @@ type Task = Widget & {
   file: File;
   batch: Widget[];
   index: number;
+  replaces?: string;
   cancelled?: boolean;
   request?: XMLHttpRequest;
 };
@@ -78,7 +102,9 @@ export class Uploads {
   private running = false;
   private request?: XMLHttpRequest;
   constructor(private readonly view: EditorView) {}
-  insert(files: File[], position: number) {
+  /** `replace` is the selection the first finished image takes the place of. */
+  insert(files: File[], position: number, replace?: Range) {
+    const replaces = replace && trackReplacement(this.view, replace);
     const widgets = addWidgets(
       this.view,
       position,
@@ -94,6 +120,7 @@ export class Uploads {
       file: files[index],
       batch: widgets,
       index,
+      replaces,
     }));
     this.tasks.push(...tasks);
     tasks.forEach((task) => this.render(task, 'Waiting…'));
@@ -149,7 +176,10 @@ export class Uploads {
       assetId: asset.id,
       alt: task.file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
     });
-    const tr = this.view.state.tr.replaceRangeWith(pos, pos, image);
+    const tr = this.view.state.tr;
+    deleteTracked(this.view, tr, task.replaces);
+    const at = tr.mapping.map(pos);
+    tr.replaceRangeWith(at, at, image);
     let inserted: number | undefined;
     tr.doc.descendants((node, at) => {
       if (node.type === schema.nodes.image && node.attrs.assetId === asset.id) inserted = at;
@@ -166,7 +196,11 @@ export class Uploads {
     cacheImage(asset);
     this.view.dispatch(
       tr.setMeta(key, {
-        remove: [task.id, ...siblings.map((item) => item.id)],
+        remove: [
+          task.id,
+          ...siblings.map((item) => item.id),
+          ...(task.replaces ? [task.replaces] : []),
+        ],
         add: siblings,
       } satisfies WidgetAction),
     );

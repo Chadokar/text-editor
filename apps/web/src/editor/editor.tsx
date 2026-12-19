@@ -37,7 +37,15 @@ import { cacheImage } from '../persistence';
 import { schema, parseMarkdown, serializeMarkdown } from './markdown';
 import { Screenshot } from './screenshot/Screenshot';
 import { notify } from '../ui/Toast';
-import { Uploads, addWidgets, removeWidget, uploadPlugin, widgetPosition } from './uploads';
+import {
+  Uploads,
+  addWidgets,
+  deleteTracked,
+  removeWidget,
+  trackReplacement,
+  uploadPlugin,
+  widgetPosition,
+} from './uploads';
 
 const findAncestor = (state: EditorState, names: string[]) => {
   const { $from, $to } = state.selection;
@@ -464,7 +472,7 @@ export class RichEditor {
           const files = Array.from(event.clipboardData?.files ?? []);
           if (!files.length) return false;
           event.preventDefault();
-          void this.insertFiles(files);
+          this.insertFiles(files, undefined, true);
           return true;
         },
       },
@@ -598,11 +606,27 @@ export class RichEditor {
       position + 3 + 'Column 1'.length,
     ]);
   }
-  insertFiles(files: File[], position?: number) {
+  insertFiles(files: File[], position?: number, replace = false) {
     if (this.options.readOnly || !files.length) return;
-    // Without a drop position, images go below the current text instead of splitting it.
-    const { $to } = this.view.state.selection;
-    this.uploads.insert(files, position ?? ($to.parent.isTextblock ? $to.end() : $to.pos));
+    const target = this.imageTarget(position);
+    this.uploads.insert(files, target.position, replace ? target.selection : undefined);
+  }
+  /** Images go in at the cursor, or below a table or code block because those cannot hold one. */
+  private imageTarget(position?: number) {
+    const { doc, selection } = this.view.state;
+    const { from, to, empty } = selection;
+    const outside = (pos: number) => {
+      const $pos = doc.resolve(pos);
+      for (let depth = 1; depth <= $pos.depth; depth++)
+        if (['table', 'code_block'].includes($pos.node(depth).type.name)) return $pos.after(depth);
+      return pos;
+    };
+    const replaceable =
+      position === undefined && !empty && outside(from) === from && outside(to) === to;
+    return {
+      position: outside(position ?? to),
+      selection: replaceable ? { from, to } : undefined,
+    };
   }
   private containsImages(slice: Slice) {
     let found = false;
@@ -616,7 +640,9 @@ export class RichEditor {
     card.className = 'upload-card';
     card.textContent = 'Copying image…';
     card.contentEditable = 'false';
-    const [{ id }] = addWidgets(this.view, position ?? this.view.state.selection.from, [card]);
+    const target = this.imageTarget(position);
+    const replaces = target.selection && trackReplacement(this.view, target.selection);
+    const [{ id }] = addWidgets(this.view, target.position, [card]);
     try {
       const clone = async (node: ProseMirrorNode): Promise<ProseMirrorNode> => {
         if (node.type.name === 'image' && node.attrs.assetId) {
@@ -638,18 +664,22 @@ export class RichEditor {
       );
       if (this.destroyed) return;
       const pos = widgetPosition(this.view, id);
-      if (pos !== undefined)
+      if (pos !== undefined) {
+        const tr = removeWidget(this.view, id, replaces);
+        deleteTracked(this.view, tr, replaces);
+        const at = tr.mapping.map(pos);
         this.view.dispatch(
-          removeWidget(this.view, id).replaceRange(
-            pos,
-            pos,
+          tr.replaceRange(
+            at,
+            at,
             new Slice(Fragment.from(content), slice.openStart, slice.openEnd),
           ),
         );
+      }
     } catch (error) {
       this.options.onError(message(error));
     } finally {
-      if (!this.destroyed) this.view.dispatch(removeWidget(this.view, id));
+      if (!this.destroyed) this.view.dispatch(removeWidget(this.view, id, replaces));
     }
   }
   selectImage(position: number) {
