@@ -6,7 +6,12 @@
   color: var(--ink);
   font: var(--doc-text) / var(--doc-leading) var(--font);
   overflow-wrap: anywhere;
+  /* Without this, browsers drop a space at the start of a line while typing next to it. */
+  white-space: pre-wrap;
   outline: none;
+}
+.document-content :is(.document-image, .upload-card) {
+  white-space: normal;
 }
 .document-content :is(h1, h2, h3, h4, h5, h6, p, blockquote, ul, ol, pre, table, hr, figure) {
   margin: 0 0 var(--space-4);
