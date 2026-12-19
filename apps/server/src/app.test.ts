@@ -156,6 +156,47 @@ describe('local API', () => {
     expect(copy.markdown).not.toBe(doc.markdown);
     expect(copy.markdown).not.toContain(asset.id);
   });
+  it('keeps the state replaced by text and image edits without waiting for an idle page', async () => {
+    const asset = await upload(),
+      doc = await create(`Imported\n\n![image](/assets/${asset.id})`);
+    const crop = { x: 0, y: 0, w: 0.5, h: 0.5 };
+    const write = (rev: number, markdown: string) =>
+      studio.app.inject({
+        method: 'PUT',
+        url: `/api/documents/${doc.id}`,
+        payload: { rev, markdown: `${markdown}\n\n${doc.markdown}` },
+      });
+    const versions = () =>
+      studio.db
+        .prepare('SELECT * FROM versions WHERE document_id=? ORDER BY rowid')
+        .all(doc.id) as VersionRecord[];
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const pause = () =>
+      studio.db.prepare('UPDATE documents SET updated_at=? WHERE id=?').run(minutesAgo(2), doc.id);
+
+    await write(0, 'First');
+    await write(1, 'Second');
+    expect(versions()).toMatchObject([{ label: 'Original document', markdown: doc.markdown }]);
+
+    pause();
+    await studio.app.inject({
+      method: 'PUT',
+      url: `/api/assets/${asset.id}/edits`,
+      payload: { edits_rev: 0, edits: { ...emptyEdits(), crop } },
+    });
+    expect(versions()).toHaveLength(2);
+    expect(versions()[1].markdown).toContain('Second');
+    expect(JSON.parse(versions()[1].asset_edits_json)[asset.id].crop).toBeNull();
+
+    studio.db.prepare('UPDATE versions SET created_at=?').run(minutesAgo(6));
+    await write(2, 'Third');
+    expect(versions()).toHaveLength(3);
+    expect(JSON.parse(versions()[2].asset_edits_json)[asset.id].crop).toEqual(crop);
+
+    pause();
+    expect((await write(2, 'Stale')).statusCode).toBe(409);
+    expect(versions()).toHaveLength(3);
+  });
   it('rejects invalid payloads and cross-origin mutations with JSON errors', async () => {
     expect(
       (await studio.app.inject({ method: 'POST', url: '/api/documents', payload: { title: 123 } }))

@@ -82,17 +82,7 @@ export async function buildApp(
         ? old.title
         : text(body.title, 'title', 200).trim() || 'Untitled document';
     const markdown = body.markdown === undefined ? old.markdown : text(body.markdown, 'markdown');
-    const result = db
-      .prepare(
-        'UPDATE documents SET title=?,markdown=?,rev=rev+1,updated_at=? WHERE id=? AND rev=?',
-      )
-      .run(title, markdown, new Date().toISOString(), old.id, rev);
-    if (!result.changes)
-      throw new HttpError(
-        409,
-        'This document changed in another tab. Your changes are kept here. Save a copy to continue.',
-      );
-    return documents.get(old.id);
+    return documents.save(old, rev, title, markdown);
   });
   app.delete<{ Params: { id: string } }>('/api/documents/:id', async (request, reply) => {
     documents.get(request.params.id);
@@ -119,14 +109,7 @@ export async function buildApp(
       rev = revision(body.edits_rev);
     if (!validateEdits(body.edits)) throw new HttpError(400, 'Invalid image edits.');
     assets.get(request.params.id);
-    const result = db
-      .prepare('UPDATE assets SET edits_json=?,edits_rev=edits_rev+1 WHERE id=? AND edits_rev=?')
-      .run(JSON.stringify(body.edits), request.params.id, rev);
-    if (!result.changes)
-      throw new HttpError(
-        409,
-        'This image changed elsewhere. Your edits are kept here; retry after resolving the conflict.',
-      );
+    documents.saveEdits(request.params.id, rev, body.edits);
     const { id, width, height, mime, edits, edits_rev } = assets.get(request.params.id);
     return { id, width, height, mime, edits, edits_rev };
   });
