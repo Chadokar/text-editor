@@ -1,1 +1,19 @@
-{ "name": "@editor/server", "version": "1.0.0", "private": true, "type": "module", "dependencies": { "@editor/shared": "*", "fastify": "5.3.3", "better-sqlite3": "12.6.2", "sharp": "0.34.2", "playwright": "1.52.0", "pdf-lib": "1.17.1", "markdown-it": "14.1.0" }, "devDependencies": { "@types/better-sqlite3": "7.6.13", "@types/markdown-it": "14.1.2" } }
+{
+  "name": "@editor/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@editor/shared": "*",
+    "fastify": "5.3.3",
+    "better-sqlite3": "12.6.2",
+    "sharp": "0.34.2",
+    "playwright": "1.52.0",
+    "pdf-lib": "1.17.1",
+    "markdown-it": "14.1.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "7.6.13",
+    "@types/markdown-it": "14.1.2"
+  }
+}
