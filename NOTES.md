@@ -1,9 +1,17 @@
 # Decisions and tradeoffs
 
-- The workspace separates shared image-edit geometry and SVG rendering from the web app and server. Annotation coordinates refer to the original image so cropping does not move them.
-- `tsx` runs the TypeScript server directly, avoiding a separate server build step.
-- The supplied sample documents and images are bundled as local fixtures.
+- Direct ProseMirror keeps markdown parsing, keyboard behavior, and image node views explicit. Images are block nodes: an inline image splits a paragraph into paragraph/image/paragraph siblings. Serialization normalizes whitespace and markdown syntax rather than preserving the original byte formatting.
+- Image coordinates always refer to the original, oriented image. Shared geometry and SVG rendering keep annotations stable when a crop changes. Both preview and export use the same integer pixel crop boundaries.
+- Original blobs are immutable and deduplicated. Independent asset records keep edits from leaking between copied images. Version snapshots retain markdown and every referenced asset's edits; restore creates a pre-restore snapshot and advances revisions.
+- SQLite WAL is enough for a local, single-process application. The durable export table provides bounded concurrency and restart recovery without a separate queue service. Multiple server instances sharing the same data directory are outside this design.
+- Blur is applied to the image layer; vector shapes and text sit above it. Exports contain the cropped, blurred native-resolution derivative. The original image is not included as a hidden PDF layer. The downscaled SVG preview and sharp's native Gaussian blur can differ slightly at raster boundaries.
+- Very tall screenshots shrink to fit a single PDF page. This preserves the full capture and prevents page splits, at the cost of readable detail. Cropping to the relevant section improves readability.
+- Chromium, Playwright, Node, dependencies, and bundled fonts are pinned. PDF dates, metadata, trailer IDs, and Chromium's generated accessibility IDs are normalized; table header references remain intact. Renderer/theme/font changes invalidate the export cache. Determinism is checked with caching disabled. Byte identity across different operating systems is not guaranteed.
+- `tsx` is the additional runtime utility: it runs the strict TypeScript server without a separate server compilation step. Inter and JetBrains Mono are bundled locally under the SIL Open Font License.
 
-## Current limitations
+## Limits and next improvements
 
-The project currently contains the workspace scaffold and shared image-edit helpers. Document editing, persistence, the screenshot editing interface, PDF export, and version history are not implemented yet. Build, lint, and test validation is incomplete.
+- Imports support local relative image paths and selected files/folders. Remote images are not fetched. Broader import support for reference-style image paths and complex image filenames would be useful.
+- Tables use inline cell content and normalize to a rectangular GFM table. Merged cells and block content inside cells are not supported.
+- Version previews show complete historical content without a text diff. A comparison view and document folders would be useful next additions.
+- Original blobs and assets are retained for history safety. Export files expire; long-lived installations will need an explicit retention policy for document history and unused source assets.
