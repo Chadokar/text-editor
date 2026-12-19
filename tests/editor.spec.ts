@@ -46,6 +46,7 @@ test('markdown input rules, tables, links, lists and autosave survive reload', a
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Insert table', exact: true }).click();
+  await page.getByRole('button', { name: '3 columns, 3 rows', exact: true }).click();
   await expect(content.locator('table')).toHaveCount(1);
   await content.locator('th').first().click();
   await page.getByRole('button', { name: 'Add row', exact: true }).click();
@@ -551,4 +552,101 @@ test('a crop handle dragged onto the opposite corner cannot hide the image', asy
       return edits.crop && Math.min(edits.crop.w, edits.crop.h) > 0.02;
     })
     .toBe(true);
+});
+
+test('annotation colors are chosen in the page without losing text being typed', async ({
+  page,
+}) => {
+  const response = await page.request.post('/api/assets', {
+    headers: { 'Content-Type': 'application/octet-stream' },
+    data: await readFile(imagePath),
+  });
+  const asset = (await response.json()) as Asset;
+  await create(page, `# Colors\n\n![settings](/assets/${asset.id})`);
+  await page.getByRole('button', { name: 'Edit image:', exact: false }).click();
+  await page.getByRole('button', { name: 'Text', exact: true }).click();
+  const canvas = (await page.locator('.image-overlay').boundingBox())!;
+  await page.mouse.click(canvas.x + canvas.width * 0.3, canvas.y + canvas.height * 0.3);
+  const input = page.getByRole('textbox', { name: 'Annotation text' });
+  await expect(input).toBeFocused();
+  await page.getByRole('radio', { name: 'Blue', exact: true }).click();
+  await page.getByRole('button', { name: 'Large text', exact: true }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveCSS('color', 'rgb(29, 95, 209)');
+
+  const picker = page.getByRole('button', { name: 'Custom color', exact: true });
+  await picker.click();
+  const hex = page.getByRole('textbox', { name: 'Hex' });
+  await hex.fill('#0a7');
+  await hex.press('Enter');
+  await expect(input).toHaveCSS('color', 'rgb(0, 170, 119)');
+  await page.keyboard.press('Escape');
+  await expect(hex).toBeHidden();
+  await expect(input).toBeFocused();
+  await page.keyboard.type('Note');
+  await page.keyboard.press('Control+Enter');
+  const label = page.locator('[data-annotation]');
+  await expect(label).toHaveAttribute('fill', '#00aa77');
+  // The drawn text must fill the width it was measured with, whatever the zoom.
+  const widths = await label.evaluate((node: SVGTextElement) => {
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.font = `${node.getAttribute('font-size')}px Studio`;
+    return [node.getComputedTextLength(), context.measureText(node.textContent!).width];
+  });
+  expect(Math.abs(widths[0] / widths[1] - 1)).toBeLessThan(0.01);
+
+  // A drag previews every step and is undone as one change.
+  await picker.click();
+  await drag(page, '.color-area', [0.2, 0.2], [0.9, 0.1]);
+  await expect(label).not.toHaveAttribute('fill', '#00aa77');
+  await page.keyboard.press('Escape');
+  await expect(label).not.toHaveAttribute('fill', '#00aa77');
+  await page.getByRole('button', { name: 'Undo image edit' }).click();
+  await expect(label).toHaveAttribute('fill', '#00aa77');
+  const placed = (await label.boundingBox())!;
+  await page.mouse.click(placed.x + placed.width / 2, placed.y + placed.height / 2);
+  await picker.click();
+  await expect(page.getByRole('button', { name: 'Recent color #00AA77' })).toBeVisible();
+});
+
+test('inserted blocks never split text and code language is picked from a menu', async ({
+  page,
+}) => {
+  await create(page, 'See the [full guide](https://example.com) first.\n\n```js\nrun()\n```');
+  const content = page.getByRole('textbox', { name: 'Document content', exact: true });
+  await content.locator('a').click();
+  await page.getByRole('button', { name: 'Insert table', exact: true }).click();
+  await page.getByRole('button', { name: '2 columns, 4 rows', exact: true }).click();
+  await expect(content.locator('p').first()).toHaveText('See the full guide first.');
+  await expect(content.locator('a')).toHaveCount(1);
+  await expect(content.locator('tr')).toHaveCount(4);
+  await page.keyboard.type('Owner');
+  await expect(content.locator('th').first()).toHaveText('Owner');
+
+  await content.locator('a').click();
+  await page.getByRole('button', { name: 'Divider', exact: true }).click();
+  await expect(content.locator('p').first()).toHaveText('See the full guide first.');
+  await expect(content.locator('hr')).toHaveCount(1);
+
+  await content.locator('pre code').click();
+  const language = page.getByRole('button', { name: 'Code language' });
+  await expect(language).toHaveText('js');
+  await language.click();
+  await page.getByRole('menuitemradio', { name: 'TypeScript', exact: true }).click();
+  await expect(language).toHaveText('TypeScript');
+  await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await content.locator('pre code').click();
+  await expect(language).toHaveText('TypeScript');
+});
+
+test('reloading right after typing keeps the text without a false conflict', async ({ page }) => {
+  await create(page, 'Start');
+  const content = page.getByRole('textbox', { name: 'Document content', exact: true });
+  await content.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' and more');
+  await page.reload();
+  await expect(content).toHaveText('Start and more');
+  await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
 });
