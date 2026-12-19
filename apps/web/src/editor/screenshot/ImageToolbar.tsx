@@ -1,6 +1,7 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import type { KeyboardEvent } from 'react';
 import type { Annotation } from '@editor/shared';
 import { IconButton, toolbarKeys } from '../../ui/Button';
+import { ColorPicker } from '../../ui/ColorPicker';
 import type { Tool } from './interaction';
 
 export const tools = [
@@ -56,7 +57,6 @@ export function ImageToolbar({
           icon={id}
           label={label}
           keys={keys}
-          title={`${label} (${keys})`}
           pressed={tool === id}
           onClick={() => choose(id)}
         >
@@ -93,22 +93,14 @@ function ColorOptions({
   colors,
   set,
   preview,
+  onClose,
 }: {
   color: string;
   colors: ReturnType<typeof readPalette>;
   set: (value: string) => void;
   preview: (value?: string) => void;
+  onClose: () => void;
 }) {
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const element = input.current;
-    const change = () => {
-      if (element) set(element.value);
-    };
-    element?.addEventListener('change', change);
-    return () => element?.removeEventListener('change', change);
-  }, [set]);
-
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     const step =
       event.key === 'ArrowLeft' || event.key === 'ArrowUp'
@@ -143,22 +135,22 @@ function ColorOptions({
             aria-label={item.label}
             aria-checked={i === index}
             tabIndex={i === Math.max(index, 0) ? 0 : -1}
-            title={item.label}
-            className="image-swatch"
-            style={{ backgroundColor: item.value }}
+            className="swatch-button"
             onClick={() => set(item.value)}
-          />
+          >
+            <span className="swatch" style={{ backgroundColor: item.value }} />
+            <span className="tooltip center" aria-hidden="true">
+              {item.label}
+            </span>
+          </button>
         ))}
       </div>
-      <input
-        type="color"
-        ref={input}
-        aria-label="Custom color"
-        title="Custom color"
+      <ColorPicker
+        active={index < 0}
         value={color}
-        className={index < 0 ? 'custom-color active' : 'custom-color'}
-        onInput={(event) => preview(event.currentTarget.value)}
-        onBlur={() => preview()}
+        onPreview={preview}
+        onCommit={set}
+        onClose={onClose}
       />
     </div>
   );
@@ -190,6 +182,7 @@ export function ImageOptions({
   selection,
   set,
   preview,
+  onPickerClose,
   crop,
   dimensions,
   reset,
@@ -204,6 +197,7 @@ export function ImageOptions({
   selection?: Annotation;
   set: (style: Partial<Style>) => void;
   preview: (color?: string) => void;
+  onPickerClose: () => void;
   dimensions: string;
   crop: boolean;
   reset: () => void;
@@ -233,13 +227,20 @@ export function ImageOptions({
     );
   const key = type === 'blur' ? 'strength' : type === 'text' ? 'fontSize' : 'strokeWidth';
   return (
-    <div className="image-options">
+    <div
+      className="image-options"
+      // Keep the caret in the annotation while its style changes.
+      onMouseDown={(event) => {
+        if ((event.target as Element).closest('button')) event.preventDefault();
+      }}
+    >
       {type !== 'blur' && (
         <ColorOptions
           color={style.color}
           colors={colors}
           set={(color) => set({ color })}
           preview={preview}
+          onClose={onPickerClose}
         />
       )}
       <div
@@ -253,26 +254,29 @@ export function ImageOptions({
               : 'Blur strength'
         }
       >
-        {options[key].map(([label, value], i) => (
-          <button
-            key={label}
-            type="button"
-            className="button small quiet"
-            aria-label={
-              key === 'strokeWidth'
-                ? `${label} stroke`
-                : `${label} ${key === 'fontSize' ? 'text' : 'blur'}`
-            }
-            aria-pressed={style[key] === value}
-            onClick={() => set({ [key]: value })}
-          >
-            {key === 'strokeWidth' ? (
+        {options[key].map(([label, value], i) =>
+          key === 'strokeWidth' ? (
+            <IconButton
+              key={label}
+              label={`${label} stroke`}
+              pressed={style[key] === value}
+              onClick={() => set({ [key]: value })}
+            >
               <span className={`image-stroke stroke-${i}`} aria-hidden="true" />
-            ) : (
-              label
-            )}
-          </button>
-        ))}
+            </IconButton>
+          ) : (
+            <button
+              key={label}
+              type="button"
+              className="button small quiet"
+              aria-label={`${label} ${key === 'fontSize' ? 'text' : 'blur'}`}
+              aria-pressed={style[key] === value}
+              onClick={() => set({ [key]: value })}
+            >
+              {label}
+            </button>
+          ),
+        )}
       </div>
       {selection ? (
         <div className="image-selection-actions">

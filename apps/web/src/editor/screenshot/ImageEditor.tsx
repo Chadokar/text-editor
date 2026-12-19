@@ -41,6 +41,9 @@ const topZ = (annotations: Annotation[]) =>
     annotations.reduce((z, a) => Math.max(z, a.z + 1), 0),
   );
 
+/** Keeps the last chosen style for the next screenshot. */
+const remembered: { style?: Style } = {};
+
 export function ImageEditor({
   controller,
   entry,
@@ -59,12 +62,15 @@ export function ImageEditor({
   const [tool, setTool] = useState<Tool>('select');
   const [selected, setSelected] = useState<string>();
   const [colors] = useState(readPalette);
-  const [defaults, setDefaults] = useState<Style>(() => ({
-    color: colors[0].value,
-    strokeWidth: 0.003,
-    fontSize: 0.025,
-    strength: 0.012,
-  }));
+  const [defaults, setDefaults] = useState<Style>(
+    () =>
+      remembered.style ?? {
+        color: colors[0].value,
+        strokeWidth: 0.003,
+        fontSize: 0.025,
+        strength: 0.012,
+      },
+  );
   const [colorPreview, setColorPreview] = useState<string>();
   const [text, setText] = useState<Annotation>();
   const activeText = useRef<Annotation>(undefined);
@@ -77,11 +83,12 @@ export function ImageEditor({
   const scale = useViewport(view, entry);
   const focus = () => scale.viewport.current?.focus({ preventScroll: true });
   const selection = asset.edits.annotations.find((a) => a.id === selected);
+  const styled = text ?? selection;
   const style = {
-    color: colorPreview ?? selection?.color ?? defaults.color,
-    strokeWidth: selection?.strokeWidth ?? defaults.strokeWidth,
-    fontSize: selection?.fontSize ?? defaults.fontSize,
-    strength: selection?.strength ?? defaults.strength,
+    color: colorPreview ?? styled?.color ?? defaults.color,
+    strokeWidth: styled?.strokeWidth ?? defaults.strokeWidth,
+    fontSize: styled?.fontSize ?? defaults.fontSize,
+    strength: styled?.strength ?? defaults.strength,
   };
 
   function replace(next: Annotation, edits = controller.asset.edits) {
@@ -136,11 +143,15 @@ export function ImageEditor({
     activeText.current = undefined;
     setText(undefined);
     const edits = controller.asset.edits;
-    const exists = edits.annotations.some((a) => a.id === current.id);
+    const exists = edits.annotations.find((a) => a.id === current.id);
     setTool('select');
     if (value.trim()) {
       const next = annotationText(current, value, asset);
-      if (!exists || value !== current.lines?.join('\n'))
+      if (
+        value !== exists?.lines?.join('\n') ||
+        next.color !== exists.color ||
+        next.fontSize !== exists.fontSize
+      )
         history.commit(
           exists ? replace(next, edits) : { ...edits, annotations: [...edits.annotations, next] },
         );
@@ -241,14 +252,21 @@ export function ImageEditor({
 
   function changeStyle(patch: Partial<Style>) {
     setColorPreview(undefined);
-    setDefaults((previous) => ({ ...previous, ...patch }));
+    const nextDefaults = { ...defaults, ...patch };
+    setDefaults(nextDefaults);
+    remembered.style = nextDefaults;
+    if (activeText.current) {
+      activeText.current = { ...activeText.current, ...patch };
+      setText(activeText.current);
+      return;
+    }
     if (!selection) return;
     const next = { ...selection, ...patch };
-    const styled =
+    const restyled =
       next.type === 'text' && patch.fontSize !== undefined
         ? annotationText(next, next.lines?.join('\n') ?? '', asset)
         : next;
-    history.commit(replace(styled));
+    history.commit(replace(restyled));
   }
 
   function insertCentered() {
@@ -327,6 +345,9 @@ export function ImageEditor({
         {...{ tool, style, colors, selection, duplicate, remove }}
         set={changeStyle}
         preview={setColorPreview}
+        onPickerClose={() =>
+          frame.current?.querySelector('textarea')?.focus({ preventScroll: true })
+        }
         dimensions={`${crop.w} × ${crop.h} px`}
         crop={!!edits.crop}
         reset={() => history.commit({ ...asset.edits, crop: null })}
@@ -344,7 +365,7 @@ export function ImageEditor({
           scale,
           drag,
           selected,
-          text,
+          text: text && colorPreview ? { ...text, color: colorPreview } : text,
           full,
           id,
           imageHref,
