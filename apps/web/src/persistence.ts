@@ -253,13 +253,25 @@ export class ImageSave extends Saver<ImageDraft> {
 }
 const images = new Map<string, ImageSave>();
 export const imageSave = (id: string) => images.get(id);
-export async function loadImages(markdown: string, refresh = false) {
+/** `newer` replaces cached images the server has newer edits for, unless local edits are unsaved. */
+export async function loadImages(
+  markdown: string,
+  refresh: 'never' | 'newer' | 'always' = 'never',
+) {
   await Promise.all(
     assetIds(markdown).map(async (id) => {
-      if (!refresh && images.has(id)) return;
+      if (refresh === 'never' && images.has(id)) return;
       try {
         const asset = await api<Asset>(`/api/assets/${id}`);
-        if (refresh || !images.has(id)) cacheImage(asset);
+        const cached = images.get(id);
+        if (
+          !cached ||
+          refresh === 'always' ||
+          (refresh === 'newer' &&
+            cached.status === 'Saved' &&
+            asset.edits_rev > cached.asset.edits_rev)
+        )
+          cacheImage(asset);
       } catch {
         /* Missing assets are rendered as placeholders. */
       }

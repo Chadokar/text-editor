@@ -165,7 +165,7 @@ export function useDocuments(
     await source?.flush();
     const doc = await api<DocumentRecord>(`/api/documents/${id}`);
     const draft = readDraft(doc);
-    await loadImages(draft?.markdown ?? doc.markdown);
+    await loadImages(draft?.markdown ?? doc.markdown, 'newer');
     await source?.flush();
     apply(doc, focus);
     onOpen();

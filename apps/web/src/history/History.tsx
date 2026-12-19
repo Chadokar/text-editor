@@ -132,7 +132,7 @@ export function History({
         `/api/documents/${id}/versions/${preview.id}/restore`,
         json('POST', { rev: session.save.rev }),
       );
-      await loadImages(doc.markdown, true);
+      await loadImages(doc.markdown, 'always');
       setConfirm(false);
       clearPreview();
       onRestore(doc, followHeading(session.save.title, previous, parseMarkdown(doc.markdown)));
