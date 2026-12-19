@@ -48,8 +48,8 @@ test('markdown input rules, tables, links, lists and autosave survive reload', a
   await page.getByRole('button', { name: 'Insert table', exact: true }).click();
   await expect(content.locator('table')).toHaveCount(1);
   await content.locator('th').first().click();
-  await page.getByRole('button', { name: '+ Row', exact: true }).click();
-  await page.getByRole('button', { name: '+ Column', exact: true }).click();
+  await page.getByRole('button', { name: 'Add row', exact: true }).click();
+  await page.getByRole('button', { name: 'Add column', exact: true }).click();
   await expect(content.locator('tr')).toHaveCount(4);
   await expect(content.locator('tr').first().locator('th,td')).toHaveCount(4);
   await page.getByRole('textbox', { name: 'Document title' }).fill('Renamed browser document');
@@ -79,6 +79,10 @@ test('ellipse, arrow, blur, text and cropped image versions stay editable after 
       '.image-overlay',
       [0.12 + index * 0.2, 0.15],
       [0.25 + index * 0.2, tool === 'Arrow' ? 0.15 : 0.35],
+    );
+    await expect(page.getByRole('button', { name: 'Select', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
     );
   }
   await page.getByRole('button', { name: 'Text', exact: true }).click();
@@ -110,6 +114,11 @@ test('ellipse, arrow, blur, text and cropped image versions stay editable after 
   await page.getByRole('button', { name: /All image tools/ }).click();
   await expect(page.locator('.version-preview [data-annotation]')).toHaveCount(4);
   await page.getByRole('button', { name: 'Restore this version' }).click();
+  await page
+    .getByRole('dialog', { name: 'Restore this version?' })
+    .getByRole('button', { name: 'Restore version', exact: true })
+    .click();
+  await expect(page.getByRole('textbox', { name: 'Version preview', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Close version history' }).click();
   await expect(page.locator('.editor-host [data-annotation]')).toHaveCount(4);
   const restored = (await (await page.request.get(`/api/assets/${asset.id}`)).json()) as Asset;
@@ -174,9 +183,13 @@ test('pasted image nodes clone their assets so edits stay independent', async ({
 });
 test('imports a document folder with its images and handles missing images', async ({ page }) => {
   await create(page);
+  await page.getByRole('button', { name: 'Import document', exact: true }).click();
   await page
     .getByLabel('Import document folder', { exact: true })
     .setInputFiles(resolve('fixtures/samples/01-sso-onboarding-guide'));
+  const dialog = page.getByRole('dialog', { name: 'Import a Markdown document' });
+  await expect(dialog.getByText('3 of 3 images found')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Import document', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Document title' })).toHaveValue(
     'Setting Up SAML 2.0 SSO & Role Permissions',
   );
@@ -209,6 +222,10 @@ test('paste image, annotate, crop, undo, reopen, move and export while typing', 
   await page.getByRole('button', { name: 'Rectangle', exact: true }).click();
   await drag(page, '.image-overlay', [0.15, 0.18], [0.45, 0.4]);
   await expect(page.locator('[data-annotation]')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Select', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await page.getByRole('button', { name: 'Undo image edit', exact: true }).click();
   await expect(page.locator('[data-annotation]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Redo image edit', exact: true }).click();
@@ -287,12 +304,213 @@ test('versions restore text and annotations while preserving a pre-restore versi
     'Original text',
   );
   await page.getByRole('button', { name: 'Restore this version' }).click();
+  await page
+    .getByRole('dialog', { name: 'Restore this version?' })
+    .getByRole('button', { name: 'Restore version', exact: true })
+    .click();
+  await expect(page.getByRole('textbox', { name: 'Version preview', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Close version history' }).click();
   await expect(page.getByRole('textbox', { name: 'Document content', exact: true })).toContainText(
     'Original text',
   );
   await page.getByRole('button', { name: 'Version history', exact: true }).click();
   await expect(page.getByRole('button', { name: /Before restore/ })).toBeVisible();
+});
+
+test('a new heading names the document until it is renamed', async ({ page }) => {
+  await create(page);
+  await page.getByRole('button', { name: 'New document', exact: true }).click();
+  const content = page.getByRole('textbox', { name: 'Document content', exact: true });
+  const title = page.getByRole('textbox', { name: 'Document title', exact: true });
+  await expect(title).toHaveValue('Untitled document');
+  await expect(content).toBeFocused();
+  await expect(content.locator('h1')).toHaveAttribute('data-placeholder', 'Untitled');
+  await page.keyboard.type('A linked heading');
+  await expect(title).toHaveValue('A linked heading');
+  await title.fill('Independent name');
+  await title.press('Enter');
+  await expect(content).toBeFocused();
+  await expect(content.locator('h1')).toHaveText('A linked heading');
+  await page.keyboard.type(' updated');
+  await expect(content.locator('h1')).toHaveText('A linked heading updated');
+  await expect(title).toHaveValue('Independent name');
+  await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
+  const id = new URL(page.url()).searchParams.get('document');
+  const saved = (await (await page.request.get(`/api/documents/${id}`)).json()) as DocumentRecord;
+  expect(saved.markdown.trim()).toBe('# A linked heading updated');
+});
+
+test('offline edits sync automatically when the server can be reached', async ({ page }) => {
+  const doc = await create(page, 'Initial text');
+  const url = `**/api/documents/${doc.id}`;
+  await page.route(url, (route) =>
+    route.request().method() === 'PUT' ? route.abort() : route.continue(),
+  );
+  const content = page.getByRole('textbox', { name: 'Document content', exact: true });
+  await content.fill('Text written offline');
+  await expect(page.getByRole('status').filter({ hasText: /^Offline$/ })).toBeVisible();
+  await content.press('End');
+  await page.keyboard.type(' and kept locally');
+  await page.unroute(url);
+  await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(content).toHaveText('Text written offline and kept locally');
+});
+
+test('format toolbar reflects marks and toggles list types', async ({ page }) => {
+  await create(page, 'List text');
+  const content = page.getByRole('textbox', { name: 'Document content', exact: true });
+  const bold = page.getByRole('button', { name: 'Bold', exact: true });
+  const bullets = page.getByRole('button', { name: 'Bullet list', exact: true });
+  const numbers = page.getByRole('button', { name: 'Numbered list', exact: true });
+  await content.click();
+  await content.press('Home');
+  await bold.click();
+  await expect(bold).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.type('Bold ');
+  await expect(content.locator('strong')).toHaveText('Bold ');
+  await bullets.click();
+  await expect(bullets).toHaveAttribute('aria-pressed', 'true');
+  await expect(content.locator('ul')).toHaveCount(1);
+  await numbers.click();
+  await expect(bullets).toHaveAttribute('aria-pressed', 'false');
+  await expect(numbers).toHaveAttribute('aria-pressed', 'true');
+  await expect(content.locator('ol')).toHaveCount(1);
+  await numbers.click();
+  await expect(numbers).toHaveAttribute('aria-pressed', 'false');
+  await expect(content.locator('ol, ul')).toHaveCount(0);
+  await expect(content).toContainText('Bold List text');
+});
+
+test('use the other version replaces a conflicting draft after confirmation', async ({ page }) => {
+  const doc = await create(page, 'Initial text');
+  await page.request.put(`/api/documents/${doc.id}`, {
+    data: { rev: doc.rev, markdown: 'Server version' },
+  });
+  const content = page.getByRole('textbox', { name: 'Document content', exact: true });
+  await content.fill('Unsaved local text');
+  await page.getByRole('button', { name: 'Use the other version', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Use the other version?' });
+  await expect(dialog).toContainText('Your unsaved edits will be discarded');
+  await dialog.getByRole('button', { name: 'Use the other version', exact: true }).click();
+  await expect(content).toHaveText('Server version');
+  await page.reload();
+  await expect(content).toHaveText('Server version');
+});
+
+test('opening and closing an image keeps the window scroll and document selection', async ({
+  page,
+}) => {
+  const uploaded = await page.request.post('/api/assets', {
+    headers: { 'Content-Type': 'application/octet-stream' },
+    data: await readFile(imagePath),
+  });
+  const asset = (await uploaded.json()) as Asset;
+  const paragraphs = Array.from({ length: 35 }, (_, index) => `Paragraph ${index + 1}`).join(
+    '\n\n',
+  );
+  await create(page, `${paragraphs}\n\n![settings](/assets/${asset.id})\n\n${paragraphs}`);
+  const image = page.getByRole('button', { name: 'Edit image: settings', exact: true });
+  await image.evaluate((element) => {
+    window.scrollTo(0, window.scrollY + element.getBoundingClientRect().top - 240);
+  });
+  const paragraph = page.locator('.editor-host p').nth(34);
+  await paragraph.click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+ArrowRight');
+  const before = await page.evaluate(() => ({
+    scroll: window.scrollY,
+    selection: window.getSelection()?.toString(),
+  }));
+  expect(before.scroll).toBeGreaterThan(0);
+  expect(before.selection).toBe('P');
+  await image.click({ position: { x: 40, y: 40 } });
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        scroll: window.scrollY,
+        selection: window.getSelection()?.toString(),
+      })),
+    )
+    .toEqual(before);
+});
+
+test('a failed upload stays in place and retries in the chosen file order', async ({ page }) => {
+  const doc = await create(page, 'Image goes below');
+  let uploads = 0;
+  await page.route('**/api/assets', (route) =>
+    ++uploads === 1
+      ? route.fulfill({ status: 503, json: { error: 'Image service unavailable.' } })
+      : route.continue(),
+  );
+  const content = page.getByRole('textbox', { name: 'Document content', exact: true });
+  await content.press('Control+End');
+  const buffer = await readFile(imagePath);
+  await page.getByLabel('Upload images', { exact: true }).setInputFiles([
+    { name: 'workspace-security-settings.png', mimeType: 'image/png', buffer },
+    { name: 'second-image.png', mimeType: 'image/png', buffer },
+  ]);
+  const card = page.locator('.upload-card').filter({ hasText: 'workspace-security-settings.png' });
+  await expect(card).toContainText('Image service unavailable.');
+  await expect(card).toContainText('workspace-security-settings.png');
+  await expect(
+    page.getByRole('button', { name: 'Edit image: second image', exact: true }),
+  ).toBeVisible();
+  await page.unroute('**/api/assets');
+  await card.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Edit image: workspace security settings' }),
+  ).toBeVisible();
+  await expect(page.locator('.upload-card')).toHaveCount(0);
+  await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
+  const saved = (await (
+    await page.request.get(`/api/documents/${doc.id}`)
+  ).json()) as DocumentRecord;
+  expect(saved.markdown).toMatch(/^Image goes below\s+!\[/);
+  expect([...saved.markdown.matchAll(/!\[([^\]]+)\]/g)].map((match) => match[1])).toEqual([
+    'workspace security settings',
+    'second image',
+  ]);
+});
+
+test('library search, inline rename and keyboard menu', async ({ page }) => {
+  await create(page);
+  const title = page.getByRole('textbox', { name: 'Document title', exact: true });
+  const uniqueName = `Browser test document ${Date.now()}`;
+  await title.fill(uniqueName);
+  await expect(page.getByText('All changes saved', { exact: true })).toBeVisible();
+  const library = page.getByRole('complementary', { name: 'Document library' });
+  const search = library.getByRole('textbox', { name: 'Search documents' });
+  await page.locator('.library-brand').focus();
+  await page.keyboard.press('/');
+  await expect(search).toBeFocused();
+  await search.fill(`document browser ${uniqueName.split(' ').at(-1)}`);
+  const selected = library.locator('[aria-current="page"]');
+  await expect(selected.locator('mark')).toHaveText([
+    'Browser',
+    'document',
+    uniqueName.split(' ').at(-1)!,
+  ]);
+  await search.press('ArrowDown');
+  await expect(
+    library.getByRole('button', { name: /Browser test document/ }).first(),
+  ).toBeFocused();
+  await page.keyboard.press('F2');
+  const rename = library.getByRole('textbox', { name: 'Document name' });
+  await rename.fill('Library keyboard test');
+  await rename.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Document title' })).toHaveValue(
+    'Library keyboard test',
+  );
+  await search.press('Escape');
+  const actions = library.getByRole('button', { name: 'Actions for Library keyboard test' });
+  await actions.press('ArrowDown');
+  await expect(library.getByRole('menuitem', { name: /Rename/ })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(library.getByRole('menuitem', { name: 'Duplicate' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(actions).toBeFocused();
 });
 test('another tab causes a non-destructive conflict and can be recovered as a copy', async ({
   page,
@@ -313,4 +531,24 @@ test('another tab causes a non-destructive conflict and can be recovered as a co
   expect((await (await page.request.get(`/api/documents/${doc.id}`)).json()).markdown).toBe(
     'Other tab text',
   );
+});
+
+test('a crop handle dragged onto the opposite corner cannot hide the image', async ({ page }) => {
+  const response = await page.request.post('/api/assets', {
+    headers: { 'Content-Type': 'application/octet-stream' },
+    data: await readFile(imagePath),
+  });
+  const asset = (await response.json()) as Asset;
+  await create(page, `![settings](/assets/${asset.id})`);
+  await page.getByRole('button', { name: 'Edit image:', exact: false }).click();
+  await page.getByRole('button', { name: 'Crop', exact: true }).click();
+  await drag(page, '.image-overlay', [0.1, 0.1], [0.8, 0.8]);
+  await drag(page, '.image-overlay', [0.1, 0.1], [0.8, 0.8]);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const { edits } = (await (await page.request.get(`/api/assets/${asset.id}`)).json()) as Asset;
+      return edits.crop && Math.min(edits.crop.w, edits.crop.h) > 0.02;
+    })
+    .toBe(true);
 });

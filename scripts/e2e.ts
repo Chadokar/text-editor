@@ -1,6 +1,9 @@
 import { spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+// Each run starts with an empty library so earlier documents cannot affect assertions.
+rmSync(resolve('.tools/e2e'), { recursive: true, force: true });
 const result = spawnSync(
   process.execPath,
   [
