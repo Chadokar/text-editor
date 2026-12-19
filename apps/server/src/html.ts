@@ -18,16 +18,18 @@ markdown.validateLink = safeLink;
 const theme = readFileSync(join(root, 'apps/web/src/tokens.css'), 'utf8');
 export const printCss = `
 @page{size:A4;margin:18mm}
-*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:var(--print-text)/var(--print-leading) var(--font)}
-h1,h2,h3,h4,h5,h6{line-height:1.3;break-after:avoid;page-break-after:avoid;color:var(--ink);margin:var(--space-6) 0 var(--space-sm)}
-h1{font-size:var(--print-heading-1)}h2{font-size:var(--print-heading-2)}h3{font-size:var(--text-md)}h4,h5,h6{font-size:var(--text)}
-p,pre,blockquote,li{orphans:3;widows:3}p{margin:var(--space-sm) 0}a{color:var(--brand);text-decoration:underline;overflow-wrap:anywhere}
-pre{font:var(--print-small)/var(--print-code-leading) var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code-bg);padding:var(--space-3);border-radius:var(--radius-sm)}
-code{font-family:var(--mono);background:var(--code-bg)}blockquote{margin:var(--space-3) 0;padding-left:var(--space-md);border-left:3px solid var(--brand-light);color:var(--ink-soft)}
-table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:var(--print-small);margin:var(--space-md) 0}td,th{border:1px solid var(--line);padding:var(--space-2);overflow-wrap:anywhere;text-align:left}
-thead{display:table-header-group}tr{break-inside:avoid}th{background:var(--code-bg)}ul,ol{padding-left:var(--space-6)}
+*{box-sizing:border-box}body{margin:0;background:var(--print-paper);color:var(--ink);font:var(--print-text)/var(--print-leading) var(--font)}
+h1,h2,h3,h4,h5,h6{line-height:1.25;break-after:avoid;page-break-after:avoid;color:var(--ink);margin:var(--space-6) 0 var(--space-2)}
+h1,h2,h3{font-family:var(--display);font-weight:400;letter-spacing:-.01em}
+h1{font-size:var(--print-heading-1);line-height:1.15}h2{font-size:var(--print-heading-2)}h3{font-size:var(--print-heading-3);font-weight:500}h4,h5,h6{font-size:var(--print-heading-4);font-weight:600}
+body>:first-child{margin-top:0}
+p,pre,blockquote,li{orphans:3;widows:3}p{margin:var(--space-2) 0}strong{font-weight:600}a{color:var(--brand);text-decoration:underline;overflow-wrap:anywhere}
+pre{font:var(--print-small)/var(--print-code-leading) var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--code-bg);padding:var(--space-3);border:1px solid var(--line);border-radius:var(--radius)}
+code{font-family:var(--mono);font-size:.92em;background:var(--code-bg)}pre code{font-size:inherit}blockquote{margin:var(--space-3) 0;padding-left:var(--space-4);border-left:2px solid var(--quote);color:var(--ink-soft)}
+table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:var(--print-small);margin:var(--space-4) 0}td,th{border:1px solid var(--line);padding:var(--space-2);overflow-wrap:anywhere;text-align:left}
+thead{display:table-header-group}tr{break-inside:avoid}th{background:var(--leaf-soft);font-weight:600}ul,ol{padding-left:var(--space-6)}
 figure{margin:var(--space-4) auto;break-inside:avoid;page-break-inside:avoid;max-width:100%;line-height:0}
-figure svg{display:block;width:100%;height:auto;overflow:hidden}hr{border:0;border-top:1px solid var(--line);margin:var(--space-6) 0}
+figure svg{display:block;width:100%;height:auto;overflow:hidden}hr{border:0;border-top:1px solid var(--line-strong);margin:var(--space-6) 0}
 .missing{border:1px dashed var(--faint);padding:var(--space-5);line-height:1.5;color:var(--muted)}img{max-width:100%}
 `;
 export const renderFingerprint = createHash('sha256')
@@ -36,6 +38,8 @@ export const renderFingerprint = createHash('sha256')
   .update(printCss)
   .update(renderEditsSvg.toString())
   .update(cropPixels.toString())
+  .update(readFileSync(join(root, 'public/fonts/stack-sans-text.ttf')))
+  .update(readFileSync(join(root, 'public/fonts/newsreader.ttf')))
   .update(readFileSync(join(root, 'public/fonts/studio.ttf')))
   .update(readFileSync(join(root, 'public/fonts/mono.ttf')))
   .digest('hex');

@@ -1,5 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import './tokens.css';
-import './styles.css';
+import './styles/base.css';
+import './styles/library.css';
+import './styles/workspace.css';
+import './styles/document.css';
+import './styles/panels.css';
+import './styles/screenshot.css';
 import { App } from './App';
 createRoot(document.getElementById('root')!).render(<App />);

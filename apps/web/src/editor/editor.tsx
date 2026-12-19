@@ -1,6 +1,6 @@
 import { createRoot, type Root } from 'react-dom/client';
-import { Fragment, Slice, type Node as ProseMirrorNode } from 'prosemirror-model';
-import { EditorState, Plugin, PluginKey, NodeSelection, type Command } from 'prosemirror-state';
+import { Fragment, NodeRange, Slice, type Node as ProseMirrorNode } from 'prosemirror-model';
+import { EditorState, Plugin, NodeSelection, type Command } from 'prosemirror-state';
 import { EditorView, Decoration, DecorationSet, type NodeView } from 'prosemirror-view';
 import {
   baseKeymap,
@@ -10,7 +10,7 @@ import {
   toggleMark,
   wrapIn,
 } from 'prosemirror-commands';
-import { history, undo, redo } from 'prosemirror-history';
+import { history, undo, redo, undoDepth, redoDepth } from 'prosemirror-history';
 import {
   inputRules,
   InputRule,
@@ -35,34 +35,90 @@ import { safeLink, type Asset, type Edits } from '@editor/shared';
 import { api, json, message } from '../api';
 import { cacheImage } from '../persistence';
 import { schema, parseMarkdown, serializeMarkdown } from './markdown';
-import { Screenshot } from './Screenshot';
+import { Screenshot } from './screenshot/Screenshot';
+import { notify } from '../ui/Toast';
+import { Uploads, addWidgets, removeWidget, uploadPlugin, widgetPosition } from './uploads';
 
-const placeholders = new PluginKey<DecorationSet>('uploads');
-const uploadPlugin = new Plugin<DecorationSet>({
-  key: placeholders,
-  state: {
-    init: () => DecorationSet.empty,
-    apply(tr, previous) {
-      let decorations = previous.map(tr.mapping, tr.doc);
-      const action = tr.getMeta(placeholders);
-      if (action?.add) {
-        const element = document.createElement('span');
-        element.className = 'upload-placeholder';
-        element.textContent = 'Uploading image…';
-        element.contentEditable = 'false';
-        decorations = decorations.add(tr.doc, [
-          Decoration.widget(action.pos, element, { id: action.add, side: -1 }),
-        ]);
-      }
-      if (action?.remove)
-        decorations = decorations.remove(
-          decorations.find(undefined, undefined, (spec) => spec.id === action.remove),
+const findAncestor = (state: EditorState, names: string[]) => {
+  const { $from, $to } = state.selection;
+  for (let depth = $from.depth; depth > 0; depth--)
+    if (
+      names.includes($from.node(depth).type.name) &&
+      $to.depth >= depth &&
+      $to.before(depth) === $from.before(depth)
+    )
+      return { node: $from.node(depth), pos: $from.before(depth) };
+};
+
+function toggleList(name: string): Command {
+  return (state, dispatch, view) => {
+    const list = findAncestor(state, ['bullet_list', 'ordered_list']);
+    if (!list) return wrapInList(schema.nodes[name])(state, dispatch, view);
+    if (list.node.type.name === name)
+      return liftListItem(schema.nodes.list_item)(state, dispatch, view);
+    dispatch?.(state.tr.setNodeMarkup(list.pos, schema.nodes[name]));
+    return true;
+  };
+}
+const toggleQuote: Command = (state, dispatch) => {
+  const quote = findAncestor(state, ['blockquote']);
+  if (!quote) return wrapIn(schema.nodes.blockquote)(state, dispatch);
+  const from = state.doc.resolve(quote.pos + 1);
+  const to = state.doc.resolve(quote.pos + quote.node.nodeSize - 1);
+  dispatch?.(state.tr.lift(new NodeRange(from, to, from.depth), from.depth - 1));
+  return true;
+};
+const toggleCode: Command = (state, dispatch) =>
+  setBlockType(
+    state.selection.$from.parent.type === schema.nodes.code_block
+      ? schema.nodes.paragraph
+      : schema.nodes.code_block,
+  )(state, dispatch);
+
+function documentDecorations(options: EditorOptions) {
+  const decorate = (doc: ProseMirrorNode) => {
+    const decorations: Decoration[] = [];
+    const empty = !doc.textContent.trim();
+    doc.forEach((node, pos, index) => {
+      const placeholder =
+        index === 0 && node.type.name === 'heading' && node.attrs.level === 1 && !node.content.size
+          ? 'Untitled'
+          : empty &&
+              node.type.name === 'paragraph' &&
+              !node.content.size &&
+              (index === 0 || (index === 1 && doc.firstChild?.type.name === 'heading'))
+            ? 'Write something, or type # for a heading, - for a list, ``` for code'
+            : '';
+      if (!options.readOnly && placeholder)
+        decorations.push(
+          Decoration.node(pos, pos + node.nodeSize, {
+            class: 'empty-block',
+            'data-placeholder': placeholder,
+          }),
         );
-      return decorations;
+      if (options.changedBlocks?.has(pos))
+        decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'version-changed' }));
+    });
+    doc.descendants((node, pos) => {
+      if (node.type.name === 'code_block' && node.attrs.params)
+        decorations.push(
+          Decoration.node(pos, pos + node.nodeSize, { 'data-language': node.attrs.params }),
+        );
+    });
+    return DecorationSet.create(doc, decorations);
+  };
+  return new Plugin<DecorationSet>({
+    state: {
+      init: (_, state) => decorate(state.doc),
+      apply: (tr, previous) => (tr.docChanged ? decorate(tr.doc) : previous),
     },
-  },
-  props: { decorations: (state) => placeholders.getState(state) },
-});
+    props: {
+      decorations(state) {
+        return this.getState(state);
+      },
+    },
+  });
+}
 
 function rules() {
   const mark = (pattern: RegExp, name: string) =>
@@ -116,6 +172,7 @@ function rules() {
 class ImageNode implements NodeView {
   readonly dom = document.createElement('figure');
   private root: Root;
+  private entrySelection?: EditorState['selection'];
   constructor(
     private node: ProseMirrorNode,
     private readonly view: EditorView,
@@ -124,6 +181,12 @@ class ImageNode implements NodeView {
   ) {
     this.dom.className = 'document-image';
     this.dom.contentEditable = 'false';
+    const rememberSelection = (event: Event) => {
+      if ((event.target as Element).closest('.screenshot-render[role="button"]'))
+        this.entrySelection = this.view.state.selection;
+    };
+    this.dom.addEventListener('mousedown', rememberSelection);
+    this.dom.addEventListener('keydown', rememberSelection);
     this.root = createRoot(this.dom);
     this.render();
   }
@@ -135,11 +198,38 @@ class ImageNode implements NodeView {
         readOnly={this.owner.options.readOnly}
         versionEdits={this.owner.options.versionEdits?.[this.node.attrs.assetId]}
         onChange={() => this.owner.options.onImageChange?.()}
-        onExit={() => this.view.focus()}
-        onDelete={() => {
+        changed={
+          this.owner.options.changedImages?.has(this.node.attrs.assetId)
+            ? 'Image edits differ'
+            : undefined
+        }
+        onExit={() => {
+          const selection = this.entrySelection;
+          if (
+            selection &&
+            selection.to <= this.view.state.doc.content.size &&
+            !selection.eq(this.view.state.selection)
+          )
+            this.view.dispatch(
+              this.view.state.tr.setSelection(selection.getBookmark().resolve(this.view.state.doc)),
+            );
+          this.entrySelection = undefined;
+          this.owner.focus();
+        }}
+        onAlt={(alt) => {
           const pos = this.position();
           if (pos !== undefined)
-            this.view.dispatch(this.view.state.tr.delete(pos, pos + this.node.nodeSize));
+            this.view.dispatch(
+              this.view.state.tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, alt }),
+            );
+        }}
+        onDelete={() => {
+          const pos = this.position();
+          if (pos === undefined) return;
+          this.view.dispatch(this.view.state.tr.delete(pos, pos + this.node.nodeSize));
+          notify('Image removed', {
+            action: { label: 'Undo', onSelect: () => this.owner.undoRemoval() },
+          });
         }}
         onClone={(asset) => {
           const pos = this.position();
@@ -178,8 +268,10 @@ export type EditorOptions = {
   markdown: string;
   readOnly?: boolean;
   versionEdits?: Record<string, Edits>;
-  onChange: () => void;
-  onSelection?: () => void;
+  changedBlocks?: ReadonlySet<number>;
+  changedImages?: ReadonlySet<string>;
+  onChange: (previous: ProseMirrorNode, next: ProseMirrorNode) => void;
+  onImport?: (files: File[]) => void;
   onImageChange?: () => void;
   onError: (message: string) => void;
   onLink?: () => void;
@@ -187,11 +279,63 @@ export type EditorOptions = {
 export class RichEditor {
   readonly view: EditorView;
   private destroyed = false;
+  private readonly uploads: Uploads;
+  private readonly listeners = new Set<() => void>();
+  private revision = 0;
+  version = () => this.revision;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  private emit = () => {
+    this.revision++;
+    this.listeners.forEach((listener) => listener());
+  };
+  assetIds() {
+    const ids = new Set<string>();
+    this.view.state.doc.descendants((node) => {
+      if (node.type === schema.nodes.image && node.attrs.assetId) ids.add(node.attrs.assetId);
+    });
+    return ids;
+  }
+  ancestor(...names: string[]) {
+    return findAncestor(this.view.state, names);
+  }
+  get canUndo() {
+    return undoDepth(this.view.state) > 0;
+  }
+  get canRedo() {
+    return redoDepth(this.view.state) > 0;
+  }
+  undoRemoval() {
+    if (!this.destroyed) this.run(undo);
+  }
+  setLanguage(pos: number, params: string) {
+    if (pos >= this.view.state.doc.content.size) return;
+    const block = this.view.state.doc.nodeAt(pos);
+    if (block?.type === schema.nodes.code_block && block.attrs.params !== params)
+      this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { params }));
+  }
+  divider() {
+    this.view.dispatch(
+      this.view.state.tr.replaceSelectionWith(schema.nodes.horizontal_rule.create()),
+    );
+    this.focus();
+  }
   constructor(
     element: HTMLElement,
     readonly options: EditorOptions,
   ) {
     const keys: Record<string, Command> = {
+      'Mod-Alt-0': setBlockType(schema.nodes.paragraph),
+      'Mod-Alt-c': toggleCode,
+      'Mod-Shift-8': toggleList('bullet_list'),
+      'Mod-Shift-7': toggleList('ordered_list'),
+      'Mod-Shift-9': toggleQuote,
+      'Mod-Shift-x': toggleMark(schema.marks.strikethrough),
+      'Mod-e': toggleMark(schema.marks.code),
       'Mod-b': toggleMark(schema.marks.strong),
       'Mod-i': toggleMark(schema.marks.em),
       'Mod-`': toggleMark(schema.marks.code),
@@ -224,7 +368,14 @@ export class RichEditor {
       Tab: chainCommands(goToNextCell(1), sinkListItem(schema.nodes.list_item)),
       'Shift-Tab': chainCommands(goToNextCell(-1), liftListItem(schema.nodes.list_item)),
     };
+    for (let level = 1; level <= 6; level++)
+      keys[`Mod-Alt-${level}`] = setBlockType(schema.nodes.heading, { level });
     let initial = parseMarkdown(options.markdown);
+    if (!options.readOnly && /^#\s*$/.test(options.markdown))
+      initial = schema.nodes.doc.create(null, [
+        schema.nodes.heading.create({ level: 1 }),
+        schema.nodes.paragraph.create(),
+      ]);
     if (!options.readOnly && initial.lastChild && !initial.lastChild.isTextblock)
       initial = initial.copy(
         initial.content.append(Fragment.from(schema.nodes.paragraph.create())),
@@ -238,7 +389,8 @@ export class RichEditor {
           keymap(keys),
           keymap(baseKeymap),
           history(),
-          dropCursor(),
+          dropCursor({ class: 'document-drop-cursor', color: false, width: 3 }),
+          documentDecorations(options),
           gapCursor(),
           tableEditing(),
           new Plugin({
@@ -260,16 +412,29 @@ export class RichEditor {
         role: 'textbox',
         'aria-label': options.readOnly ? 'Version preview' : 'Document content',
         'aria-multiline': 'true',
-        'data-placeholder': 'Start writing, or type # for a heading…',
         spellcheck: 'true',
       },
       nodeViews: { image: (node, view, getPos) => new ImageNode(node, view, getPos, this) },
       dispatchTransaction: (transaction) => {
+        const previous = this.view.state.doc;
         this.view.updateState(this.view.state.apply(transaction));
-        if (transaction.docChanged) options.onChange();
-        if (transaction.selectionSet || transaction.docChanged) options.onSelection?.();
+        const next = this.view.state.doc;
+        if (previous !== next) options.onChange(previous, next);
+        this.emit();
       },
       handleDOMEvents: {
+        focus: () => {
+          this.emit();
+          return false;
+        },
+        blur: () => {
+          queueMicrotask(this.emit);
+          return false;
+        },
+        click: (_view, event) => {
+          if (!options.readOnly && (event.target as Element).closest('a')) event.preventDefault();
+          return false;
+        },
         paste: (_view, event) => {
           const files = Array.from(event.clipboardData?.files ?? []);
           if (!files.length) return false;
@@ -288,7 +453,8 @@ export class RichEditor {
           position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
         if (files.length) {
           event.preventDefault();
-          void this.insertFiles(files, position);
+          if (files.some((file) => /\.md$/i.test(file.name))) options.onImport?.(files);
+          else this.insertFiles(files, position);
           return true;
         }
         if (!moved && this.containsImages(slice)) {
@@ -299,9 +465,10 @@ export class RichEditor {
         return false;
       },
     });
+    this.uploads = new Uploads(this.view);
   }
-  markdown() {
-    return serializeMarkdown(this.view.state.doc);
+  markdown(doc = this.view.state.doc) {
+    return serializeMarkdown(doc);
   }
   focus() {
     this.view.focus();
@@ -316,10 +483,9 @@ export class RichEditor {
     else if (/^h[1-6]$/.test(name))
       this.run(setBlockType(schema.nodes.heading, { level: Number(name[1]) }));
     else if (name === 'paragraph') this.run(setBlockType(schema.nodes.paragraph));
-    else if (name === 'bullet_list' || name === 'ordered_list')
-      this.run(wrapInList(schema.nodes[name]));
-    else if (name === 'blockquote') this.run(wrapIn(schema.nodes.blockquote));
-    else if (name === 'code_block') this.run(setBlockType(schema.nodes.code_block));
+    else if (name === 'bullet_list' || name === 'ordered_list') this.run(toggleList(name));
+    else if (name === 'blockquote') this.run(toggleQuote);
+    else if (name === 'code_block') this.run(toggleCode);
     else if (name === 'undo') this.run(undo);
     else if (name === 'redo') this.run(redo);
   }
@@ -410,55 +576,8 @@ export class RichEditor {
     );
     this.focus();
   }
-  private placeholder(position = this.view.state.selection.from) {
-    const id = crypto.randomUUID();
-    this.view.dispatch(this.view.state.tr.setMeta(placeholders, { add: id, pos: position }));
-    return id;
-  }
-  private findPlaceholder(id: string) {
-    return placeholders
-      .getState(this.view.state)
-      ?.find(undefined, undefined, (spec) => spec.id === id)[0]?.from;
-  }
-  async insertFiles(files: File[], position?: number) {
-    for (const file of files) {
-      const id = this.placeholder(position);
-      try {
-        if (file.type === 'image/svg+xml' || (file.type && !file.type.startsWith('image/')))
-          throw new Error('Choose a static raster image, such as PNG or JPEG.');
-        const { uploadLimit } = await api<{ uploadLimit: number }>('/api/config');
-        if (file.size > uploadLimit)
-          throw new Error(
-            `Images must be smaller than ${Math.round(uploadLimit / 1024 / 1024)} MB.`,
-          );
-        const asset = await api<Asset>('/api/assets', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/octet-stream' },
-          body: file,
-        });
-        cacheImage(asset);
-        if (this.destroyed) return;
-        const pos = this.findPlaceholder(id);
-        if (pos !== undefined) {
-          const tr = this.view.state.tr
-            .insert(
-              pos,
-              schema.nodes.image.create({
-                assetId: asset.id,
-                alt: file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
-              }),
-            )
-            .setMeta(placeholders, { remove: id });
-          this.view.dispatch(tr);
-          position = tr.mapping.map(pos, 1);
-        }
-      } catch (error) {
-        this.options.onError(message(error));
-      } finally {
-        if (!this.destroyed)
-          this.view.dispatch(this.view.state.tr.setMeta(placeholders, { remove: id }));
-      }
-    }
+  insertFiles(files: File[], position = this.view.state.selection.from) {
+    if (!this.options.readOnly && files.length) this.uploads.insert(files, position);
   }
   private containsImages(slice: Slice) {
     let found = false;
@@ -468,7 +587,11 @@ export class RichEditor {
     return found;
   }
   private async insertClonedSlice(slice: Slice, position?: number) {
-    const id = this.placeholder(position);
+    const card = document.createElement('span');
+    card.className = 'upload-card';
+    card.textContent = 'Copying image…';
+    card.contentEditable = 'false';
+    const [{ id }] = addWidgets(this.view, position ?? this.view.state.selection.from, [card]);
     try {
       const clone = async (node: ProseMirrorNode): Promise<ProseMirrorNode> => {
         if (node.type.name === 'image' && node.attrs.assetId) {
@@ -489,22 +612,19 @@ export class RichEditor {
         Array.from({ length: slice.content.childCount }, (_, i) => clone(slice.content.child(i))),
       );
       if (this.destroyed) return;
-      const pos = this.findPlaceholder(id);
+      const pos = widgetPosition(this.view, id);
       if (pos !== undefined)
         this.view.dispatch(
-          this.view.state.tr
-            .replaceRange(
-              pos,
-              pos,
-              new Slice(Fragment.from(content), slice.openStart, slice.openEnd),
-            )
-            .setMeta(placeholders, { remove: id }),
+          removeWidget(this.view, id).replaceRange(
+            pos,
+            pos,
+            new Slice(Fragment.from(content), slice.openStart, slice.openEnd),
+          ),
         );
     } catch (error) {
       this.options.onError(message(error));
     } finally {
-      if (!this.destroyed)
-        this.view.dispatch(this.view.state.tr.setMeta(placeholders, { remove: id }));
+      if (!this.destroyed) this.view.dispatch(removeWidget(this.view, id));
     }
   }
   selectImage(position: number) {
@@ -515,6 +635,7 @@ export class RichEditor {
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.uploads.destroy();
     this.view.destroy();
   }
 }

@@ -1,3 +1,17 @@
+/* Document and interface faces. `Studio` stays reserved for annotation text so
+   saved annotations keep the metrics they were placed with. */
+@font-face {
+  font-family: 'Stack Sans Text';
+  src: url('/fonts/stack-sans-text.ttf') format('truetype');
+  font-display: swap;
+  font-weight: 200 700;
+}
+@font-face {
+  font-family: Newsreader;
+  src: url('/fonts/newsreader.ttf') format('truetype');
+  font-display: swap;
+  font-weight: 200 800;
+}
 @font-face {
   font-family: Studio;
   src: url('/fonts/studio.ttf') format('truetype');
@@ -11,62 +25,78 @@
   font-weight: 100 900;
 }
 :root {
-  --print-text: 11px;
-  --print-small: 10px;
-  --print-heading-1: 28px;
-  --print-heading-2: 21px;
-  --print-leading: 1.65;
-  --print-code-leading: 1.5;
-  --sidebar-bg: #fcfbfe;
-  --hover: #f3f1f8;
-  --brand-deep: #332260;
-  --brand-light: #d2c5f7;
-  --ink-soft: #514b64;
-  --border-strong: #d9d4e5;
-  --selection: #7057d92e;
-  --code-bg: #f6f5f9;
-  --white-soft: #ffffffcc;
-  --skeleton: #efedf4;
-  --radius-pill: 999px;
-  --space-half: 2px;
-  --space-xs: 6px;
-  --space-sm: 10px;
-  --space-md: 14px;
-  --space-xl: 28px;
-  --space-xxl: 56px;
-  --topbar-height: 76px;
-  --image-viewport-height: 560px;
-  --outline-width: 184px;
-  --history-width: 400px;
-  --history-preview-width: 760px;
-  --line-height: 1.75;
+  /* Type */
+  --font: 'Stack Sans Text', Arial, sans-serif;
+  --display: Newsreader, Georgia, serif;
+  --mono: StudioMono, monospace;
+  --annotation-font: Studio, Arial, sans-serif;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text: 13.5px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-hero: 48px;
+  --doc-text: 16px;
+  --doc-leading: 1.7;
+  --doc-h1: 42px;
+  --doc-h2: 29px;
+  --doc-h3: 22px;
   --weight-medium: 500;
   --weight-semibold: 600;
-  --weight-bold: 700;
-  --tracking: -0.035em;
-  --font: Studio, Arial, sans-serif;
-  --mono: StudioMono, monospace;
-  --ink: #252333;
-  --muted: #777486;
-  --faint: #a5a1b3;
-  --brand: #7057d9;
-  --brand-hover: #5c43bd;
-  --brand-soft: #efebfc;
-  --bg: #f7f7fa;
-  --paper: #fff;
-  --line: #eae8f0;
-  --danger: #bd354f;
-  --danger-soft: #fff0f3;
-  --success: #278b68;
-  --success-soft: #eaf7f0;
-  --shade: #25233366;
-  --crop-mask: #16132199;
-  --annotation: #eb4774;
-  --transparent: transparent;
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
+  --tracking-display: -0.02em;
+
+  /* Ink and surfaces */
+  --ink: #1c1a16;
+  --ink-soft: #444039;
+  --muted: #6b665d;
+  --faint: #a49d96;
+  --canvas: #f6f2ea;
+  --surface: #fffdf8;
+  --paper: #ffffff;
+  --hover: #efe9dd;
+  --line: #e6e0d4;
+  --line-strong: #cfc7b8;
+  --code-bg: #f7f4ed;
+  --inverse: #26241f;
+  --inverse-ink: #fbf5ef;
+
+  /* Brand and states */
+  --brand: #4c5d44;
+  --brand-hover: #3b4a34;
+  --brand-ink: #ffffff;
+  --leaf: #dae9c4;
+  --leaf-hover: #cbdfaf;
+  --leaf-soft: #eef5e3;
+  --quote: #c2cfb2;
+  --danger: #a5352b;
+  --danger-soft: #fceeea;
+  --warning: #80520a;
+  --warning-soft: #fcf2dc;
+  --selection: #4c5d4433;
+  --focus: #4c5d44;
+  --scrim: #1c1a1666;
+  --crop-mask: #1c1a16a6;
+
+  /* Annotation palette. Values are stored with each annotation, so use six-digit hex. */
+  --annotation: #d92d20;
+  --annotation-orange: #e8730c;
+  --annotation-green: #2e7d32;
+  --annotation-blue: #1d5fd1;
+  --annotation-ink: #1c1a16;
+  --annotation-white: #ffffff;
+
+  /* Shape, depth, and motion */
+  --radius-sm: 2px;
+  --radius: 3px;
+  --radius-lg: 4px;
+  --radius-pill: 999px;
+  --shadow-float: 0 1px 2px #1c1a1614, 0 10px 32px #1c1a1621;
+  --shadow-sheet: 0 1px 2px #1c1a160a;
+  --motion: 140ms cubic-bezier(0.2, 0, 0, 1);
+
+  /* Spacing */
+  --space-half: 2px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -77,42 +107,26 @@
   --space-8: 40px;
   --space-9: 48px;
   --space-10: 64px;
-  --shadow: 0 12px 40px #2620330d;
-  --shadow-float: 0 8px 28px #26203326;
-  --sidebar: 256px;
-  --content: 860px;
-  --text-xs: 11px;
-  --text-sm: 13px;
-  --text: 14px;
-  --text-md: 16px;
-  --text-lg: 20px;
-  --text-xl: 28px;
-  --text-title: 36px;
-}
-* {
-  box-sizing: border-box;
-}
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font);
-  font-size: var(--text);
-}
-button,
-input,
-textarea,
-select {
-  font: inherit;
-}
-button {
-  cursor: pointer;
-}
-button:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 3px;
+
+  /* Layout */
+  --control: 32px;
+  --topbar-height: 56px;
+  --toolbar-height: 48px;
+  --sidebar: 272px;
+  --sheet: 840px;
+  --sheet-padding: 72px;
+  --outline-width: 208px;
+  --history-width: 348px;
+  --image-viewport-height: min(68vh, 720px);
+
+  /* PDF */
+  --print-paper: #ffffff;
+  --print-text: 11px;
+  --print-small: 10px;
+  --print-heading-1: 30px;
+  --print-heading-2: 21px;
+  --print-heading-3: 16px;
+  --print-heading-4: 14px;
+  --print-leading: 1.65;
+  --print-code-leading: 1.5;
 }

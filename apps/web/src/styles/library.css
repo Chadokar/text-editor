@@ -1,0 +1,225 @@
+.library {
+  position: fixed;
+  z-index: 35;
+  inset: 0 auto 0 0;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--sidebar), 90vw);
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+.library-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-5) var(--space-4);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+.library-brand svg {
+  color: var(--brand);
+}
+.library-brand span {
+  font-weight: var(--weight-medium);
+  font-size: var(--text);
+}
+.library-actions {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 var(--space-4) var(--space-4);
+}
+.library-actions .button.quiet {
+  background: var(--leaf-soft);
+}
+.library-actions .button.quiet:hover {
+  background: var(--leaf);
+}
+.library-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-8);
+  margin: 0 var(--space-4) var(--space-3);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  background: var(--paper);
+}
+.library-search:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+.library-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+}
+.library-search kbd {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--line);
+  font: var(--text-xs) var(--mono);
+}
+.library-search .icon-button {
+  min-width: var(--space-6);
+  height: var(--space-6);
+}
+.document-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 var(--space-2) var(--space-3);
+}
+.document-list h2 {
+  margin: var(--space-3) var(--space-2) var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.document-item {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-1);
+  border-left: 2px solid transparent;
+}
+.document-item:hover,
+.document-item:focus-within {
+  background: var(--hover);
+}
+.document-item.selected {
+  border-color: var(--brand);
+  background: var(--leaf);
+}
+.document-link {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2);
+  text-align: left;
+}
+.document-link span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.document-link small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.document-link mark {
+  background: var(--leaf-hover);
+  color: var(--ink);
+}
+.document-more {
+  opacity: 0;
+}
+.document-item:is(:hover, :focus-within, .selected) .document-more {
+  opacity: 1;
+}
+.document-item .menu {
+  position: fixed;
+  inset: auto;
+  top: var(--library-menu-top);
+  left: var(--library-menu-left);
+  min-width: max-content;
+}
+.document-item > .input {
+  min-width: 0;
+  margin: var(--space-1);
+}
+.library-empty {
+  padding: var(--space-4) var(--space-2);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.library-empty .text-button {
+  padding-inline: 0;
+}
+.library footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.drawer-scrim {
+  position: fixed;
+  z-index: 34;
+  inset: 0;
+  background: var(--scrim);
+}
+.import-drop {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-7) var(--space-4);
+  border: 1px dashed var(--line-strong);
+  text-align: center;
+}
+.import-drop svg {
+  color: var(--brand);
+}
+.import-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.import-review {
+  margin-top: var(--space-4);
+}
+.import-review ul {
+  max-height: 30vh;
+  margin: var(--space-2) 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.import-review li {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.import-review small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.import-review .missing svg {
+  color: var(--warning);
+}
+.dialog fieldset {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.dialog legend {
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.dialog fieldset p {
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+}
+.dialog fieldset input {
+  accent-color: var(--brand);
+}
+@media (hover: none) {
+  .document-more {
+    opacity: 1;
+  }
+}

@@ -1,0 +1,243 @@
+.document-content {
+  --doc-small: calc(var(--text-sm) + var(--space-half));
+  max-width: 680px;
+  min-height: var(--space-10);
+  margin-inline: auto;
+  color: var(--ink);
+  font: var(--doc-text) / var(--doc-leading) var(--font);
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.document-content :is(h1, h2, h3, h4, h5, h6, p, blockquote, ul, ol, pre, table, hr, figure) {
+  margin: 0 0 var(--space-4);
+}
+.document-content h1 {
+  margin-top: var(--space-8);
+  font: 400 var(--doc-h1) / 1.12 var(--display);
+  letter-spacing: var(--tracking-display);
+}
+.document-content h2 {
+  margin-top: calc(var(--space-8) + var(--space-1));
+  font: 400 var(--doc-h2) / 1.2 var(--display);
+  letter-spacing: var(--tracking-display);
+}
+.document-content h3 {
+  margin-top: var(--space-7);
+  font: var(--weight-medium) var(--doc-h3) / 1.25 var(--display);
+}
+.document-content h4 {
+  margin-top: var(--space-6);
+  font-size: var(--doc-text);
+  font-weight: var(--weight-semibold);
+}
+.document-content h5 {
+  margin-top: var(--space-5);
+  font-size: var(--doc-small);
+  font-weight: var(--weight-semibold);
+}
+.document-content h6 {
+  margin-top: var(--space-5);
+  font-size: calc(var(--doc-small) - 1px);
+  font-weight: var(--weight-semibold);
+  color: var(--muted);
+}
+.document-content > :first-child {
+  margin-top: 0;
+}
+.document-content > :last-child {
+  margin-bottom: 0;
+}
+.document-content a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: var(--space-half);
+}
+.document-content strong {
+  font-weight: var(--weight-semibold);
+}
+.document-content blockquote {
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--quote);
+  color: var(--ink-soft);
+}
+.document-content li > :is(p, ul, ol) {
+  margin-bottom: var(--space-1);
+}
+.document-content :is(ol, ul) {
+  padding-inline-start: var(--space-6);
+}
+.document-content li::marker {
+  color: var(--muted);
+}
+.document-content pre,
+.document-content :not(pre) > code {
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font: var(--text) / 1.6 var(--mono);
+}
+.document-content :not(pre) > code {
+  padding-inline: var(--space-1);
+}
+.document-content pre {
+  position: relative;
+  padding: var(--space-3);
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+.document-content pre code {
+  font: inherit;
+}
+.document-content td code {
+  overflow-wrap: anywhere;
+}
+/* Leaves room for the block actions without covering the line above. */
+.document-content > :is(pre, table):not(:first-child) {
+  margin-top: calc(var(--space-8) - var(--space-1));
+}
+.document-content pre[data-language] {
+  padding-top: var(--space-7);
+}
+.document-content pre[data-language]::before {
+  content: attr(data-language);
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+.document-content table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: var(--doc-small);
+}
+.document-content td,
+.document-content th {
+  position: relative;
+  min-width: 9ch;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  text-align: left;
+  overflow-wrap: break-word;
+}
+.document-content th {
+  background: var(--leaf-soft);
+  font-weight: var(--weight-semibold);
+}
+.document-content .selectedCell {
+  background: var(--leaf);
+}
+.document-content hr {
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+}
+.document-content .document-image {
+  max-width: 100%;
+}
+.document-content .document-image.ProseMirror-selectednode {
+  outline: 2px solid var(--brand);
+  outline-offset: var(--space-1);
+}
+.document-content .empty-block {
+  position: relative;
+}
+.document-content .empty-block::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  inset: 0;
+  color: var(--muted);
+  pointer-events: none;
+}
+.document-content p.empty-block {
+  font-size: var(--text-md);
+  min-height: 3em;
+}
+.document-content .version-changed {
+  background: var(--leaf-soft);
+  box-shadow: -2px 0 var(--brand);
+}
+.document-drop-cursor {
+  background: var(--brand);
+}
+.document-content .ProseMirror-gapcursor {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+.document-content.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+  width: var(--space-5);
+  border-top: 1px solid var(--brand);
+}
+.upload-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0;
+  border: 1px solid var(--line);
+  background: var(--code-bg);
+  font-size: var(--text-sm);
+}
+.upload-card strong {
+  flex: 1 0 100%;
+}
+progress {
+  max-width: 100%;
+  height: var(--space-2);
+  accent-color: var(--brand);
+}
+.context-position {
+  position: absolute;
+  right: var(--space-2);
+  pointer-events: none;
+  z-index: 10;
+}
+.context-bar {
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--toolbar-height) + var(--space-1));
+  display: flex;
+  align-items: center;
+  gap: var(--space-half);
+  width: max-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  padding: var(--space-half);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-float);
+  pointer-events: auto;
+}
+.context-language {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-1);
+  font-size: var(--text-sm);
+}
+.context-language input {
+  width: 10ch;
+  min-height: var(--control);
+  padding-inline: var(--space-1);
+}
+.context-url {
+  min-width: 0;
+  max-width: min(24ch, 34vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+@media (max-width: 640px) {
+  .context-position {
+    left: var(--space-2) !important;
+  }
+}
