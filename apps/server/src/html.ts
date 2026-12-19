@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { root } from './config';
 import { escapeHtml, renderEditsSvg, cropPixels, safeLink, type Snapshot } from '@editor/shared';
-import type { Assets } from './assets';
+import { assetPipelineVersion, type Assets } from './assets';
 
 export const markdown = new MarkdownIt({
   html: false,
@@ -31,6 +31,7 @@ figure svg{display:block;width:100%;height:auto;overflow:hidden}hr{border:0;bord
 .missing{border:1px dashed var(--faint);padding:var(--space-5);line-height:1.5;color:var(--muted)}img{max-width:100%}
 `;
 export const renderFingerprint = createHash('sha256')
+  .update(String(assetPipelineVersion))
   .update(theme)
   .update(printCss)
   .update(renderEditsSvg.toString())

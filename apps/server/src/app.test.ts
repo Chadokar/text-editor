@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -69,8 +69,7 @@ describe('local API', () => {
     ).toBe(404);
   });
   it('validates image bytes, deduplicates blobs and keeps asset edits independent', async () => {
-    const a = await upload(),
-      b = await upload();
+    const [a, b] = await Promise.all([upload(), upload()]);
     expect(a.id).not.toBe(b.id);
     expect(studio.db.prepare('SELECT count(*) AS n FROM blobs').get()).toEqual({ n: 1 });
     const edits = { ...emptyEdits(), crop: { x: 0.1, y: 0.1, w: 0.6, h: 0.7 } };
@@ -185,5 +184,39 @@ describe('local API', () => {
     expect(studio.db.prepare('SELECT status,attempts FROM exports WHERE id=?').get(job.id)).toEqual(
       { status: 'queued', attempts: 0 },
     );
+  });
+  it('bakes blur with surrounding pixels while preserving the original and outside region', async () => {
+    const width = 100,
+      height = 80,
+      raw = Buffer.alloc(width * height * 3, 255);
+    for (let y = 0; y < height; y++) raw.fill(0, y * width * 3, (y * width + 50) * 3);
+    const original = await sharp(raw, { raw: { width, height, channels: 3 } })
+      .png()
+      .toBuffer();
+    const asset = await studio.assets.upload(original);
+    const derived = await studio.assets.derived(asset.id, {
+      version: 1,
+      crop: null,
+      annotations: [
+        {
+          id: 'redaction',
+          type: 'blur',
+          x: 0.5,
+          y: 0.25,
+          w: 0.4,
+          h: 0.5,
+          strength: 0.05,
+          color: '#000000',
+          strokeWidth: 0.003,
+          opacity: 1,
+          z: 0,
+        },
+      ],
+    });
+    const result = await sharp(derived).removeAlpha().raw().toBuffer();
+    expect(result[(40 * width + 50) * 3]).toBeGreaterThan(50);
+    expect(result[(40 * width + 50) * 3]).toBeLessThan(240);
+    expect(result[(40 * width + 45) * 3]).toBe(0);
+    expect((await readFile(studio.assets.get(asset.id).path)).equals(original)).toBe(true);
   });
 });

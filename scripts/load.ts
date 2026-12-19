@@ -1,9 +1,10 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { assetIds, type DocumentRecord, type ExportRecord } from '@editor/shared';
 import { buildApp } from '../apps/server/src/app';
+import { inspectPdf } from './pdf-inspect';
 
 process.env.EXPORT_CACHE = '0';
 const directory = await mkdtemp(join(tmpdir(), 'studio-load-'));
@@ -94,6 +95,17 @@ try {
   assert.ok(latencies.length >= 5, 'Not enough concurrent saves were exercised.');
   assert.ok(maxLatency < 2000, `Save latency exceeded 2 seconds: ${maxLatency.toFixed(0)}ms`);
   assert.ok(peakRss < 1.5 * 1024 ** 3, 'Server RSS exceeded 1.5 GiB.');
+  let verifiedFigures = 0;
+  for (const job of jobs) {
+    const result = studio.db.prepare('SELECT file_path FROM exports WHERE id=?').get(job.id) as {
+      file_path: string;
+    };
+    const report = await inspectPdf(await readFile(result.file_path), {
+      expectedImages: assetIds(sample.markdown).length,
+      expectedText: ['Load test annotation'],
+    });
+    verifiedFigures += report.images.length;
+  }
   console.log(
     JSON.stringify(
       {
@@ -105,6 +117,7 @@ try {
         peakServerRssMiB: Math.round(peakRss / 1024 ** 2),
         elapsedSeconds: Math.round((performance.now() - started) / 1000),
         cacheEnabled: false,
+        verifiedFigures,
       },
       null,
       2,

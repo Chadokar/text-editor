@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, access, rename, unlink, link } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { emptyEdits, pixels, cropPixels, blurSigma, type Asset, type Edits } from '@editor/shared';
@@ -8,6 +8,7 @@ import { config } from './config';
 import { HttpError } from './errors';
 
 export type AssetRow = Asset & { blob_sha256: string; path: string; edits_json: string };
+export const assetPipelineVersion = 2;
 export const hash = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
 const exists = (file: string) =>
   access(file).then(
@@ -52,10 +53,17 @@ export class Assets {
     const sha = hash(bytes),
       path = join(this.directory, 'blobs', sha);
     await mkdir(join(this.directory, 'blobs'), { recursive: true });
-    if (!(await exists(path)))
-      await writeFile(path, bytes, { flag: 'wx' }).catch((e) => {
-        if (e.code !== 'EEXIST') throw e;
-      });
+    if (!(await exists(path))) {
+      const temporary = `${path}.${randomUUID()}.tmp`;
+      await writeFile(temporary, bytes);
+      try {
+        await link(temporary, path);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      } finally {
+        await unlink(temporary).catch(() => {});
+      }
+    }
     const rotated = (meta.orientation ?? 1) >= 5;
     const width = rotated ? meta.height : meta.width,
       height = rotated ? meta.width : meta.height;
@@ -91,7 +99,7 @@ export class Assets {
   async derived(id: string, edits: Edits): Promise<string> {
     const asset = this.get(id);
     const blurs = edits.annotations.filter((a) => a.type === 'blur');
-    const key = hash(JSON.stringify([asset.blob_sha256, edits.crop, blurs]));
+    const key = hash(JSON.stringify([assetPipelineVersion, asset.blob_sha256, edits.crop, blurs]));
     return this.cached(key, async () => {
       const original = await sharp(asset.path, { limitInputPixels: config.pixelLimit })
         .rotate()
@@ -110,9 +118,12 @@ export class Assets {
             y = Math.max(0, top - pad);
           const w = Math.min(asset.width - x, width + left - x + pad),
             h = Math.min(asset.height - y, height + top - y + pad);
-          const input = await sharp(original, { limitInputPixels: config.pixelLimit })
+          const padded = await sharp(original, { limitInputPixels: config.pixelLimit })
             .extract({ left: x, top: y, width: w, height: h })
             .blur(sigma)
+            .png()
+            .toBuffer();
+          const input = await sharp(padded, { limitInputPixels: config.pixelLimit })
             .extract({ left: left - x, top: top - y, width, height })
             .png()
             .toBuffer();
@@ -139,12 +150,21 @@ export class Assets {
   }
   private async cached(key: string, make: () => Promise<Buffer>): Promise<string> {
     const file = join(this.directory, 'derived', `${key}.png`);
+    const existing = this.pending.get(key);
+    if (existing) return existing;
     if (await exists(file)) return file;
     const pending = this.pending.get(key);
     if (pending) return pending;
     const promise = (async () => {
       await mkdir(join(this.directory, 'derived'), { recursive: true });
-      await writeFile(file, await make());
+      const temporary = `${file}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(temporary, await make());
+        await rename(temporary, file);
+      } catch (error) {
+        await unlink(temporary).catch(() => {});
+        throw error;
+      }
       return file;
     })();
     this.pending.set(key, promise);
