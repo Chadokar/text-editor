@@ -1,6 +1,6 @@
 import { createRoot, type Root } from 'react-dom/client';
 import { Fragment, NodeRange, Slice, type Node as ProseMirrorNode } from 'prosemirror-model';
-import { EditorState, Plugin, NodeSelection, type Command } from 'prosemirror-state';
+import { EditorState, Plugin, NodeSelection, TextSelection, type Command } from 'prosemirror-state';
 import { EditorView, Decoration, DecorationSet, type NodeView } from 'prosemirror-view';
 import {
   baseKeymap,
@@ -318,11 +318,36 @@ export class RichEditor {
     if (block?.type === schema.nodes.code_block && block.attrs.params !== params)
       this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { params }));
   }
-  divider() {
-    this.view.dispatch(
-      this.view.state.tr.replaceSelectionWith(schema.nodes.horizontal_rule.create()),
-    );
+  /** Adds a block below the current one, or in place of an empty paragraph. */
+  private insertBlock(node: ProseMirrorNode, select: (position: number) => [number, number]) {
+    const { $to } = this.view.state.selection;
+    const tr = this.view.state.tr;
+    const table = this.ancestor('table');
+    let depth = table ? this.view.state.doc.resolve(table.pos).depth + 1 : $to.depth;
+    const fits = (from: number, to: number) =>
+      $to.node(depth - 1).canReplaceWith(from, to, node.type);
+    const empty =
+      !table &&
+      depth > 0 &&
+      $to.parent.type === schema.nodes.paragraph &&
+      !$to.parent.content.size &&
+      fits($to.index(depth - 1), $to.index(depth - 1) + 1);
+    while (depth > 0 && !fits($to.indexAfter(depth - 1), $to.indexAfter(depth - 1))) depth--;
+    const from = empty ? $to.before(depth) : depth ? $to.after(depth) : $to.pos;
+    tr.replaceWith(from, empty ? $to.after(depth) : from, node);
+    const end = from + node.nodeSize;
+    // Leave somewhere to keep writing when the block ends its container.
+    if (!tr.doc.resolve(end).nodeAfter) tr.insert(end, schema.nodes.paragraph.create());
+    const [anchor, head] = select(from);
+    tr.setSelection(TextSelection.between(tr.doc.resolve(anchor), tr.doc.resolve(head)));
+    this.view.dispatch(tr.scrollIntoView());
     this.focus();
+  }
+  divider() {
+    this.insertBlock(schema.nodes.horizontal_rule.create(), (position) => [
+      position + 1,
+      position + 1,
+    ]);
   }
   constructor(
     element: HTMLElement,
@@ -546,7 +571,7 @@ export class RichEditor {
     this.focus();
     return true;
   }
-  table(action = 'insert') {
+  table(action: string) {
     const commands: Record<string, Command> = {
       row: addRowAfter,
       column: addColumnAfter,
@@ -554,30 +579,30 @@ export class RichEditor {
       deleteColumn,
       deleteTable,
     };
-    if (action !== 'insert') {
-      this.run(commands[action]);
-      return;
-    }
-    const rows = [0, 1, 2].map((row) =>
+    this.run(commands[action]);
+  }
+  insertTable(rows: number, columns: number) {
+    const content = Array.from({ length: rows }, (_, row) =>
       schema.nodes.table_row.create(
         null,
-        [0, 1, 2].map((col) =>
-          (row === 0 ? schema.nodes.table_header : schema.nodes.table_cell).create(
-            null,
-            row === 0 ? schema.text(`Column ${col + 1}`) : undefined,
-          ),
+        Array.from({ length: columns }, (_, column) =>
+          row
+            ? schema.nodes.table_cell.create()
+            : schema.nodes.table_header.create(null, schema.text(`Column ${column + 1}`)),
         ),
       ),
     );
-    this.view.dispatch(
-      this.view.state.tr
-        .replaceSelectionWith(schema.nodes.table.create(null, rows))
-        .scrollIntoView(),
-    );
-    this.focus();
+    // Select the first heading so typing replaces it.
+    this.insertBlock(schema.nodes.table.create(null, content), (position) => [
+      position + 3,
+      position + 3 + 'Column 1'.length,
+    ]);
   }
-  insertFiles(files: File[], position = this.view.state.selection.from) {
-    if (!this.options.readOnly && files.length) this.uploads.insert(files, position);
+  insertFiles(files: File[], position?: number) {
+    if (this.options.readOnly || !files.length) return;
+    // Without a drop position, images go below the current text instead of splitting it.
+    const { $to } = this.view.state.selection;
+    this.uploads.insert(files, position ?? ($to.parent.isTextblock ? $to.end() : $to.pos));
   }
   private containsImages(slice: Slice) {
     let found = false;

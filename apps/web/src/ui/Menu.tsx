@@ -34,10 +34,13 @@ export function Menu({
   useEffect(() => {
     if (!open) return;
     const options = list.current!;
-    (
+    const first =
       options.querySelector<HTMLElement>('[aria-checked="true"]') ??
-      options.querySelector<HTMLElement>('button')
-    )?.focus({ preventScroll: true });
+      options.querySelector<HTMLElement>('button');
+    first?.focus({ preventScroll: true });
+    // Center the current choice in a long list without moving the page.
+    if (first)
+      options.scrollTop = first.offsetTop - (options.clientHeight - first.offsetHeight) / 2;
     const outside = (event: PointerEvent) => {
       if (!anchor.current?.contains(event.target as Node)) setOpen(false);
     };

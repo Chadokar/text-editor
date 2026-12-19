@@ -1,7 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { safeLink } from '@editor/shared';
 import type { RichEditor } from '../editor/editor';
+import { Icon } from '../icons';
 import { IconButton, toolbarKeys } from '../ui/Button';
+import { Menu } from '../ui/Menu';
 import { notify } from '../ui/Toast';
 import { report } from './useDocuments';
 import { useEditor } from './useEditor';
@@ -9,51 +11,58 @@ import { useEditor } from './useEditor';
 const tableActions = [
   ['row', 'Add row'],
   ['column', 'Add column'],
-  ['deleteRow', 'Delete row'],
+  ['deleteRow', 'Delete row', 'divided'],
   ['deleteColumn', 'Delete column'],
-  ['deleteTable', 'Delete table'],
+  ['deleteTable', 'Delete table', 'divided danger'],
 ];
 const languages = [
-  'bash',
-  'json',
-  'javascript',
-  'typescript',
-  'python',
-  'sql',
-  'yaml',
-  'html',
-  'css',
-  'http',
+  ['', 'Plain text'],
+  ['bash', 'Bash'],
+  ['c', 'C'],
+  ['csharp', 'C#'],
+  ['cpp', 'C++'],
+  ['css', 'CSS'],
+  ['diff', 'Diff'],
+  ['go', 'Go'],
+  ['html', 'HTML'],
+  ['http', 'HTTP'],
+  ['java', 'Java'],
+  ['javascript', 'JavaScript'],
+  ['json', 'JSON'],
+  ['kotlin', 'Kotlin'],
+  ['markdown', 'Markdown'],
+  ['php', 'PHP'],
+  ['python', 'Python'],
+  ['ruby', 'Ruby'],
+  ['rust', 'Rust'],
+  ['sql', 'SQL'],
+  ['swift', 'Swift'],
+  ['typescript', 'TypeScript'],
+  ['xml', 'XML'],
+  ['yaml', 'YAML'],
 ];
 function Language({ editor, pos, value }: { editor: RichEditor; pos: number; value: string }) {
-  const list = useId();
+  // Imported Markdown can name any language, so keep one that is not listed.
+  const known = languages.some(([id]) => id === value);
+  const options = known ? languages : [[value, value], ...languages];
   return (
-    <>
-      <label className="context-language">
-        Language
-        <input
-          className="input"
-          aria-label="Language"
-          list={list}
-          defaultValue={value}
-          maxLength={40}
-          onBlur={(event) =>
-            editor.setLanguage(pos, event.currentTarget.value.trim().replace(/[^\w+.#-]/g, ''))
-          }
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              editor.focus();
-            }
-          }}
-        />
-      </label>
-      <datalist id={list}>
-        {languages.map((language) => (
-          <option key={language} value={language} />
-        ))}
-      </datalist>
-    </>
+    <Menu
+      label="Code language"
+      triggerClass="button quiet small"
+      trigger={
+        <>
+          {options.find(([id]) => id === value)![1]} <Icon name="down" size={14} />
+        </>
+      }
+      items={options.map(([id, label]) => ({
+        label,
+        checked: id === value,
+        onSelect: () => {
+          editor.setLanguage(pos, id);
+          editor.focus();
+        },
+      }))}
+    />
   );
 }
 type Position = {
@@ -74,11 +83,17 @@ export function ContextBar({ editor, onLink }: { editor: RichEditor; onLink: () 
   useEffect(() => {
     const update = () =>
       setFocus(view.hasFocus() || !!wrap.current?.contains(document.activeElement));
-    const blur = () => queueMicrotask(update);
+    // Focus is on the body until the event finishes, so check once it has settled.
+    let settled = 0;
+    const blur = () => {
+      clearTimeout(settled);
+      settled = window.setTimeout(update);
+    };
     document.addEventListener('focusin', update);
     document.addEventListener('focusout', blur);
     update();
     return () => {
+      clearTimeout(settled);
       document.removeEventListener('focusin', update);
       document.removeEventListener('focusout', blur);
     };
@@ -146,8 +161,13 @@ export function ContextBar({ editor, onLink }: { editor: RichEditor; onLink: () 
         }}
       >
         {position.kind === 'table' &&
-          tableActions.map(([id, label]) => (
-            <button className="button quiet small" key={id} onClick={() => editor.table(id)}>
+          tableActions.map(([id, label, extra = '']) => (
+            <button
+              type="button"
+              className={`button quiet small ${extra}`}
+              key={id}
+              onClick={() => editor.table(id)}
+            >
               {label}
             </button>
           ))}

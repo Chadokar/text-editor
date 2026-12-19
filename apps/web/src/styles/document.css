@@ -214,17 +214,18 @@ progress {
   box-shadow: var(--shadow-float);
   pointer-events: auto;
 }
-.context-language {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding-inline-start: var(--space-1);
-  font-size: var(--text-sm);
+.context-bar .divided {
+  margin-inline-start: var(--space-1);
 }
-.context-language input {
-  width: 10ch;
-  min-height: var(--control);
-  padding-inline: var(--space-1);
+.context-bar .divided::before {
+  content: '';
+  align-self: center;
+  height: var(--space-4);
+  margin-inline: calc(0px - var(--space-4)) var(--space-1);
+  border-inline-start: 1px solid var(--line-strong);
+}
+.context-bar .danger {
+  color: var(--danger);
 }
 .context-url {
   min-width: 0;

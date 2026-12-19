@@ -3,6 +3,7 @@ import type { RichEditor } from '../editor/editor';
 import { Icon } from '../icons';
 import { IconButton, shortcut, toolbarKeys } from '../ui/Button';
 import { Menu } from '../ui/Menu';
+import { TablePicker } from './TablePicker';
 import { useEditor } from './useEditor';
 
 const blocks = [
@@ -101,7 +102,7 @@ export function FormatToolbar({ editor, onLink }: { editor: RichEditor; onLink: 
         </div>
         <div className="tool-group">
           <IconButton label="Insert image" icon="image" onClick={() => upload.current?.click()} />
-          <IconButton label="Insert table" icon="table" onClick={() => editor.table()} />
+          <TablePicker onPick={(rows, columns) => editor.insertTable(rows, columns)} />
           <IconButton label="Divider" icon="divider" onClick={() => editor.divider()} />
         </div>
         <div className="tool-group history-tools">
