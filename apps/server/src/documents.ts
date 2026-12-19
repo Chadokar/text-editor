@@ -1,14 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import {
-  assetIds,
-  type DocumentRecord,
-  type Snapshot,
-  type Edits,
-  type VersionRecord,
-} from '@editor/shared';
+import { type DocumentRecord, type Snapshot, type Edits, type VersionRecord } from '@editor/shared';
 import type { Store } from './db';
 import type { Assets } from './assets';
 import { HttpError } from './errors';
+import { imageIds } from './html';
 
 const settled = 60_000;
 const checkpointInterval = 5 * 60_000;
@@ -55,6 +50,7 @@ export class Documents {
         .prepare('SELECT * FROM documents WHERE instr(markdown, ?)')
         .all(`/assets/${asset}`) as DocumentRecord[];
       for (const doc of owners) {
+        if (!imageIds(doc.markdown).includes(asset)) continue;
         this.checkpoint(doc);
         this.db
           .prepare('UPDATE documents SET updated_at=? WHERE id=?')
@@ -88,7 +84,7 @@ export class Documents {
   snapshot(id: string): Snapshot {
     const doc = this.get(id);
     const assets: Record<string, Edits> = {};
-    for (const id of assetIds(doc.markdown).sort()) {
+    for (const id of imageIds(doc.markdown).sort()) {
       try {
         assets[id] = this.assets.get(id).edits;
       } catch {
@@ -126,10 +122,11 @@ export class Documents {
       if (!version) throw new HttpError(404, 'Version not found.');
       this.version(id, 'Before restore');
       const edits = JSON.parse(version.asset_edits_json) as Record<string, Edits>;
-      for (const [asset, value] of Object.entries(edits))
-        this.db
-          .prepare('UPDATE assets SET edits_json=?, edits_rev=edits_rev+1 WHERE id=?')
-          .run(JSON.stringify(value), asset);
+      for (const asset of imageIds(version.markdown))
+        if (edits[asset])
+          this.db
+            .prepare('UPDATE assets SET edits_json=?, edits_rev=edits_rev+1 WHERE id=?')
+            .run(JSON.stringify(edits[asset]), asset);
       this.db
         .prepare('UPDATE documents SET markdown=?, rev=rev+1, updated_at=? WHERE id=?')
         .run(version.markdown, new Date().toISOString(), id);
@@ -140,7 +137,7 @@ export class Documents {
     return this.db.transaction(() => {
       const doc = this.get(id);
       let markdown = doc.markdown;
-      for (const asset of assetIds(markdown))
+      for (const asset of imageIds(markdown))
         markdown = markdown.replaceAll(
           `/assets/${asset}`,
           `/assets/${this.assets.clone(asset).id}`,

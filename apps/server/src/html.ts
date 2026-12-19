@@ -14,6 +14,17 @@ export const markdown = new MarkdownIt({
 });
 markdown.enable(['table', 'strikethrough']);
 markdown.validateLink = safeLink;
+const assetId = (src: string | null) => src?.match(/^\/assets\/([\w-]+)$/)?.[1];
+/** Assets the document shows as images. An address that only appears in text does not count. */
+export function imageIds(source: string): string[] {
+  const ids = new Set<string>();
+  for (const token of markdown.parse(source, {}))
+    for (const child of token.children ?? []) {
+      const id = child.type === 'image' && assetId(child.attrGet('src'));
+      if (id) ids.add(id);
+    }
+  return [...ids];
+}
 
 const theme = readFileSync(join(root, 'apps/web/src/tokens.css'), 'utf8');
 export const printCss = `
@@ -62,7 +73,7 @@ export async function renderSnapshot(snapshot: Snapshot, assets: Assets): Promis
   }
   const tokens = markdown.parse(snapshot.markdown, {});
   const image = (src: string, alt: string) => {
-    const id = src.match(/^\/assets\/([\w-]+)$/)?.[1];
+    const id = assetId(src);
     return (
       (id && figures.get(id)) ||
       `<span class="missing">Image unavailable: ${escapeHtml(alt)}</span>`

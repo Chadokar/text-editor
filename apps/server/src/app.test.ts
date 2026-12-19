@@ -197,6 +197,31 @@ describe('local API', () => {
     expect((await write(2, 'Stale')).statusCode).toBe(409);
     expect(versions()).toHaveLength(3);
   });
+  it('leaves an image alone when another document only mentions its address', async () => {
+    const asset = await upload();
+    const owner = await create(`![image](/assets/${asset.id})`);
+    const other = await create(`Mentions \`/assets/${asset.id}\` in text`);
+    const crop = { x: 0, y: 0, w: 0.5, h: 0.5 };
+    const version = studio.documents.version(other.id);
+    expect(version.asset_edits_json).toBe('{}');
+    // Versions saved earlier may still carry edits for a mentioned image.
+    studio.db
+      .prepare('UPDATE versions SET asset_edits_json=? WHERE id=?')
+      .run(JSON.stringify({ [asset.id]: emptyEdits() }), version.id);
+    studio.db
+      .prepare('UPDATE documents SET updated_at=?')
+      .run(new Date(Date.now() - 120_000).toISOString());
+    const before = studio.documents.get(other.id);
+    await studio.app.inject({
+      method: 'PUT',
+      url: `/api/assets/${asset.id}/edits`,
+      payload: { edits_rev: 0, edits: { ...emptyEdits(), crop } },
+    });
+    expect(studio.documents.get(other.id)).toEqual(before);
+    expect(studio.documents.get(owner.id).updated_at).not.toBe(before.updated_at);
+    studio.documents.restore(other.id, version.id, 0);
+    expect(studio.assets.get(asset.id).edits.crop).toEqual(crop);
+  });
   it('rejects invalid payloads and cross-origin mutations with JSON errors', async () => {
     expect(
       (await studio.app.inject({ method: 'POST', url: '/api/documents', payload: { title: 123 } }))
