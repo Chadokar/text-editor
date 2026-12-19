@@ -1,0 +1,16 @@
+services:
+  editor:
+    build: .
+    ports: ["3000:3000"]
+    init: true
+    shm_size: 1gb
+    volumes: ["editor-data:/app/data"]
+    environment:
+      EXPORT_CONCURRENCY: 3
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+volumes:
+  editor-data:

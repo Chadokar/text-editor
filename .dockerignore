@@ -1,0 +1,8 @@
+node_modules
+data
+.git
+.npm-cache
+.tools
+test-results
+playwright-report
+**/dist
